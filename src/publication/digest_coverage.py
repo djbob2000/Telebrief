@@ -340,7 +340,7 @@ def build_digest_coverage_trace(
                                 for s in matched_sit_item.cited_support_ids
                                 if s in set(rf.support_ids)
                             )
-                elif not has_situation_draft:
+                elif not has_situation_draft and not getattr(final_draft, "blocks", None):
                     covered = True
                     cited_sups.extend(rf.support_ids)
 
