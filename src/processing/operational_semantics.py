@@ -285,6 +285,40 @@ def _has_valid_schedule_grounding(text: str, effective_from: str | None = None) 
     return True
 
 
+# A conditional clause («если воды нет», «ежели ...») states a hypothesis, not a
+# current state. The clause ends at sentence punctuation or a dash separator.
+_CONDITIONAL_CLAUSE_RE = re.compile(
+    r"\b(?:если|ежели)\b.*?(?=[.!?;:\n]|\s[-–—]\s|$)", re.IGNORECASE
+)
+
+
+# Words that assert that a service is unavailable. Used only to see whether the
+# assertion itself stands outside a conditional clause.
+_AVAILABILITY_CUE_RE = re.compile(
+    r"\b(?:нет|нету|не\s+(?:работает|подают|подаётся|подается|подаются|дают|будет)"
+    r"|отключ\w*|пропал\w*|отсутству\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _state_only_inside_condition(subject_families: frozenset[str], grounding_text: str) -> bool:
+    """True when the service's state is asserted only inside a conditional clause.
+
+    Either the service is named only inside the clause, or it is named elsewhere
+    («Вода в городе — важная тема.») while the availability cue («нет») appears
+    only inside the clause. A cue that stands outside the clause keeps the state.
+    """
+    if subject_families.isdisjoint(_detect_service_families(grounding_text)):
+        return False
+    unconditional = _CONDITIONAL_CLAUSE_RE.sub(" ", grounding_text)
+    if subject_families.isdisjoint(_detect_service_families(unconditional)):
+        return True
+    return (
+        _AVAILABILITY_CUE_RE.search(unconditional) is None
+        and _AVAILABILITY_CUE_RE.search(grounding_text) is not None
+    )
+
+
 def normalize_service_state_evidence(
     payload: EventPayload,
     fragment_texts: Mapping[int, str] | None = None,
@@ -459,6 +493,21 @@ def normalize_service_state_evidence(
                 rejected_indexes.append(index)
                 rejection_reasons.append(family_mismatch_reason)
                 continue
+
+        # A state named only inside «если …» is a hypothesis, not an assertion.
+        # Keep the words as CONTEXT; the state must not return via card synthesis.
+        if subject_families and _state_only_inside_condition(subject_families, grounding_text):
+            normalized_items.append(
+                replace(
+                    item,
+                    kind="community_report",
+                    publication_use="CONTEXT",
+                    service_state=None,
+                )
+            )
+            rejected_indexes.append(index)
+            rejection_reasons.append("conditional_state_not_asserted")
+            continue
 
         # Check 3-part proof for SCHEDULED:
         # 1. Service family grounded (checked above across grounding_text)

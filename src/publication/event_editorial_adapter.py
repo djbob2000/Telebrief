@@ -446,6 +446,10 @@ class EventEditorialAdapter:
                             )
                         )
                         continue
+                    if evi.publication_use == "CONTEXT":
+                        # CONTEXT stays in the internal evidence record; it is never a
+                        # publishable StoryCard element or citable support.
+                        continue
                     attribution = _attribution_for_refs(source_refs, records)
                     bucket, element = _evidence_story_element(
                         text=evi.text,
@@ -530,7 +534,11 @@ class EventEditorialAdapter:
                     source_refs=fallback_refs,
                     status="attributed",
                 )
-                for obs in (payload.community_observations if payload else [])
+                # LLM-written prose is used only when no evidence records exist; with
+                # evidence, it could re-publish a CONTEXT item as citable text.
+                for obs in (
+                    payload.community_observations if payload and not payload.evidence_items else ()
+                )
             ]
 
             importance = "high" if payload and payload.urgency in ("critical", "high") else "medium"

@@ -1975,9 +1975,33 @@ def _compute_merge_groups(cards: Sequence[Any], *, edition_slug: str = "") -> di
     return merge_group_by_id
 
 
+def card_synthesis_is_citable(card: Any) -> bool:
+    """Return whether a card's LLM-written topic and summary may be cited.
+
+    They never may. The topic and summary are LLM synthesis, so they cannot
+    confirm a place, state or fact on their own. Claims need primary citable
+    evidence (PUBLISH evidence records or the card's own elements). This holds
+    for summary-only cards too.
+    """
+    del card  # every card's synthesis is withheld, whatever its elements
+    return False
+
+
+def citable_card_summary(card: Any) -> str:
+    """Card summary as citable text, or an empty string when synthesis is not citable."""
+    summary = str(getattr(card, "summary", "") or "")
+    return summary if card_synthesis_is_citable(card) else ""
+
+
+def citable_card_topic(card: Any) -> str:
+    """Card topic as citable text, or an empty string when synthesis is not citable."""
+    topic = str(getattr(card, "topic", "") or "")
+    return topic if card_synthesis_is_citable(card) else ""
+
+
 def _card_allowed_supports(card: Any) -> tuple[str, ...]:
     sups: list[str] = []
-    if getattr(card, "summary", ""):
+    if citable_card_summary(card):
         sups.append(f"{card.id}:summary")
     for hf in getattr(card, "hard_facts", []) or []:
         for r in getattr(hf, "source_refs", []) or []:

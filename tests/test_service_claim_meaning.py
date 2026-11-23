@@ -6,7 +6,11 @@ from __future__ import annotations
 import pytest
 
 from src.domain.event_payload import EventPayload, EvidenceItemPayload
-from src.processing.operational_semantics import normalize_service_state_evidence
+from src.domain.service_state import ServiceStatePayload
+from src.processing.operational_semantics import (
+    derive_operational_observations,
+    normalize_service_state_evidence,
+)
 
 
 def normalize(source: str, claim: str, parent: str = ""):
@@ -174,3 +178,73 @@ def test_elliptical_answer_keeps_the_question_action_instead_of_inverting_it():
         "Как часто на Тверской дают свет?",
     )
     assert payload.evidence_items[0].publication_use == "CONTEXT"
+
+
+def normalize_water_state(source: str, location: str = ""):
+    """Normalize a water UNAVAILABLE service_access item grounded in one fragment."""
+    state = ServiceStatePayload(
+        subject_key="water_supply",
+        subject_label="Водоснабжение",
+        dimension="availability",
+        state="UNAVAILABLE",
+        location=location,
+        expected_now=True,
+        basis="direct_failure",
+    )
+    payload = EventPayload(
+        evidence_items=(
+            EvidenceItemPayload(
+                text="Водоснабжение: нет воды",
+                kind="service_access",
+                publication_use="PUBLISH",
+                source_fragment_ids=(1,),
+                service_state=state,
+            ),
+        )
+    )
+    return normalize_service_state_evidence(payload, {1: source})
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "А нафиг он нужен, если воды нет - ни постирать, ни бойлер нагреть, чтоб помыться.",
+        "Если воды нет, то и бойлер не нужен.",
+        # The service is named outside the clause, but the availability claim is only conditional.
+        "Вода в городе — важная тема. Если воды нет, обратитесь в водоканал.",
+        "Вода по адресу Пушкина 5 есть. Если воды нет, звоните.",
+    ],
+)
+def test_state_named_only_inside_if_clause_is_not_asserted(source):
+    payload, audit = normalize_water_state(source)
+    item = payload.evidence_items[0]
+    assert item.publication_use == "CONTEXT"
+    assert item.service_state is None
+    assert audit.rejection_reasons == ("conditional_state_not_asserted",)
+    # The unconfirmed state must not return through derived operational observations.
+    assert derive_operational_observations(payload) == ()
+
+
+@pytest.mark.parametrize(
+    ("source", "location"),
+    [
+        # C1: plain assertion with place and time
+        ("На Димитрова воды нет с 15:00.", "ул. Димитрова"),
+        # C2: conditional and separately asserted state in one message
+        ("Если воды нет, звоните. На Горе воды нет с 15:00.", "Гора"),
+        # C3: temporal clause, not a condition
+        ("Когда дали свет, на Горе воды нет уже час.", "Гора"),
+        # C4: short useful resident report must survive
+        ("Нет воды.", ""),
+        # C5: the service is named outside the clause and the claim stands outside it too
+        ("Вода в городе важна, на Горе воды нет.", "Гора"),
+    ],
+)
+def test_plain_or_separately_asserted_state_keeps_service_state(source, location):
+    payload, audit = normalize_water_state(source, location)
+    item = payload.evidence_items[0]
+    assert item.publication_use == "PUBLISH"
+    assert item.service_state is not None
+    assert item.service_state.state == "UNAVAILABLE"
+    assert audit.rejected_count == 0
+    assert len(derive_operational_observations(payload)) == 1

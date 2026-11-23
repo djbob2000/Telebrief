@@ -21,6 +21,8 @@ from src.publication.digest_place_areas import non_place_fields, place_area_hint
 from src.publication.digest_presentation import (
     RequiredDigestFact,
     _resolved_geographic_scopes,
+    citable_card_summary,
+    citable_card_topic,
     validate_digest_fact_ids,
 )
 from src.publication.digest_reporting_context import (
@@ -1360,16 +1362,18 @@ def plan_digest_narrative_blocks(
                                 sups.append(c_card.id)
                             if c_card.id not in block_support_ids:
                                 block_support_ids.append(c_card.id)
-                            c_summary_ref = f"{c_card.id}:summary"
-                            if c_summary_ref not in sups:
-                                sups.append(c_summary_ref)
-                            if c_summary_ref not in block_support_ids:
-                                block_support_ids.append(c_summary_ref)
-                            c_topic_ref = f"{c_card.id}:topic"
-                            if c_topic_ref not in sups:
-                                sups.append(c_topic_ref)
-                            if c_topic_ref not in block_support_ids:
-                                block_support_ids.append(c_topic_ref)
+                            if citable_card_summary(c_card):
+                                c_summary_ref = f"{c_card.id}:summary"
+                                if c_summary_ref not in sups:
+                                    sups.append(c_summary_ref)
+                                if c_summary_ref not in block_support_ids:
+                                    block_support_ids.append(c_summary_ref)
+                            if citable_card_topic(c_card):
+                                c_topic_ref = f"{c_card.id}:topic"
+                                if c_topic_ref not in sups:
+                                    sups.append(c_topic_ref)
+                                if c_topic_ref not in block_support_ids:
+                                    block_support_ids.append(c_topic_ref)
                         story_support_ids_map.append((sid, tuple(sups)))
 
                 notes: list[str] = []
@@ -1379,9 +1383,9 @@ def plan_digest_narrative_blocks(
                             notes.append(fact)
                 if not notes:
                     for c in rubric_cards:
-                        if c.summary and c.summary not in notes:
+                        if citable_card_summary(c) and c.summary not in notes:
                             notes.append(c.summary)
-                        elif c.topic and c.topic not in notes:
+                        elif citable_card_topic(c) and c.topic not in notes:
                             notes.append(c.topic)
 
                 detail_supports = tuple(
@@ -1485,11 +1489,11 @@ def plan_digest_narrative_blocks(
 
             for c in chunk:
                 story_sups: list[str] = []
-                if c.summary:
+                if citable_card_summary(c):
                     notes.append(f"{c.topic}: {c.summary}")
                     if f"{c.id}:summary" not in story_sups:
                         story_sups.append(f"{c.id}:summary")
-                elif c.topic:
+                elif citable_card_topic(c):
                     notes.append(c.topic)
                 for hf in c.hard_facts:
                     if hf.text and hf.text not in notes:
@@ -3300,7 +3304,7 @@ def build_deterministic_digest_draft(
                                 eligible_supports.append(eid)
 
                 if not eligible_supports:
-                    if card.summary and f"{card.id}:summary" not in dash_supp_ids:
+                    if citable_card_summary(card) and f"{card.id}:summary" not in dash_supp_ids:
                         eligible_supports.append(f"{card.id}:summary")
                     for r in getattr(card, "representative_source_refs", ()):
                         if r not in dash_supp_ids and r not in eligible_supports:
@@ -3353,9 +3357,9 @@ def build_deterministic_digest_draft(
                     elif s == f"{card.id}:summary" or s in getattr(
                         card, "representative_source_refs", ()
                     ):
-                        if card.summary:
+                        if citable_card_summary(card):
                             text = _sanitize_digest_support_text(card.summary)
-                        elif card.topic:
+                        elif citable_card_topic(card):
                             text = _sanitize_digest_support_text(card.topic)
                     else:
                         for hf in getattr(card, "hard_facts", ()):
@@ -3372,10 +3376,10 @@ def build_deterministic_digest_draft(
                                     kind = "community_report"
                                     break
                         if not text:
-                            if card.summary:
+                            if citable_card_summary(card):
                                 text = _sanitize_digest_support_text(card.summary)
                                 actual_sup_id = f"{card.id}:summary"
-                            elif card.topic:
+                            elif citable_card_topic(card):
                                 text = _sanitize_digest_support_text(card.topic)
                                 actual_sup_id = card.id
 
@@ -4448,10 +4452,14 @@ def _composition_writer_payload(
                     # its stable summary ref is explicitly in the frozen unit.
                     for story_id in unit.story_ids:
                         card = cards_by_id.get(str(story_id))
-                        if card and support_id == f"{story_id}:summary" and card.summary:
+                        if (
+                            card
+                            and support_id == f"{story_id}:summary"
+                            and citable_card_summary(card)
+                        ):
                             texts = (str(card.summary),)
                             break
-                        if card and support_id == f"{story_id}:topic" and card.topic:
+                        if card and support_id == f"{story_id}:topic" and citable_card_topic(card):
                             texts = (str(card.topic),)
                             break
                 if not texts:
@@ -6382,9 +6390,9 @@ def build_digest_support_text_index(
     # 3. Card-level canonical notes and elements
     for c in cards:
         card_texts: list[str] = []
-        if c.topic:
+        if citable_card_topic(c):
             card_texts.append(c.topic)
-        if c.summary:
+        if citable_card_summary(c):
             card_texts.append(c.summary)
         for hf in c.hard_facts:
             if hf.text:
@@ -6422,9 +6430,9 @@ def build_digest_support_text_index(
 
         if card_texts and c.id not in index:
             index[c.id] = " ".join(card_texts)
-        if c.summary and f"{c.id}:summary" not in index:
+        if citable_card_summary(c) and f"{c.id}:summary" not in index:
             index[f"{c.id}:summary"] = c.summary
-        if c.topic and f"{c.id}:topic" not in index:
+        if citable_card_topic(c) and f"{c.id}:topic" not in index:
             index[f"{c.id}:topic"] = c.topic
 
     return {key: _sanitize_digest_support_text(value) for key, value in index.items()}
