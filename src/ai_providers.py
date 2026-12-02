@@ -190,7 +190,18 @@ def is_token_budget_error(exc: BaseException) -> bool:
 
 def _classify_provider_failure(exc: BaseException) -> str:
     """Classify an SDK failure without retaining provider error text."""
+    if isinstance(exc, ProviderCascadeError):
+        # The cascade message names only slots and exception types; the slot kinds
+        # carry the real cause.
+        return exc.dominant_kind()
     text = str(exc).lower()
+    # An empty account balance (HTTP 402) is checked first: its message also names
+    # max_tokens, which would otherwise read as a per-request token budget.
+    if any(
+        token in text
+        for token in ("error code: 402", "payment required", "more credits", "insufficient credits")
+    ):
+        return "quota"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or "timeout" in text:
         return "timeout"
     if any(
