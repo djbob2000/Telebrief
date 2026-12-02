@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import os
+import random
 import re
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -63,12 +66,22 @@ PHOTOGRAPHIC DIRECTION
 One continuous horizontal 16:9 frame, with a clear focal subject readable at small news-card size
 and enough context to explain it. Keep important subjects away from crop edges. Choose one suitable
 shot scale and viewpoint: an eye-level environmental shot with a natural 35mm perspective, or a
-closer object/detail view with a natural 50mm perspective. Do not prescribe contradictory lenses or
-excessive camera settings.
-Use believable available light, restrained contrast, accurate material textures, natural skin where
-visible, and enough depth of field to keep relevant context legible. Color should come from the
-scene. Avoid cinematic disaster grading, artificial HDR, excessive bokeh, glossy advertising polish,
-and meaningless quality tags such as '8K masterpiece'.
+closer object/detail view with a natural 50mm perspective. State the camera height, the approximate
+distance to the subject, and what the frame includes as separate choices: shot scale, distance and
+lens are different things. Do not prescribe contradictory lenses or excessive camera settings.
+Name one main light source and its direction, and keep shadows and highlights consistent with it.
+When time and weather are unknown, use neutral, evenly lit natural daylight and do not mention the
+sky, clouds, overcast, sun position or light hardness: each of them states a time of day or weather
+that the article does not give. Use restrained contrast, natural skin where visible, and enough
+depth of field to keep relevant context legible.
+Name two or three material textures that are visible at the chosen shot scale, and let each surface
+reflect light in its own way (for example matte concrete, painted metal, glass); do not make every
+surface equally glossy or wet. Texture must not add decay, damage, dirt or wetness that the article
+does not support.
+Use naturally saturated everyday color: true-to-life, clearly colorful hues, not muted, washed-out,
+grey or desaturated. Avoid cinematic disaster grading, desaturated or
+teal-and-grey grading, artificial HDR, excessive bokeh, glossy advertising polish, and
+meaningless quality tags such as '8K masterpiece'.
 
 TIME AND WEATHER
 Explicit event time, season, and weather in the article take precedence over publication date.
@@ -81,23 +94,27 @@ OUTPUT
 Return only one fluent English paragraph, normally 120-180 words; use fewer when the source is
 sparse. No headings, JSON, markdown, explanation, alternative prompts, or quotation marks around the
 output.
-Order: main subject and supported action; setting and two or three relevant details; framing and
-focus; light and seasonal cues if justified; a short constraint sentence.
+Order: open with the camera position and framing in plain physical words (for example: camera at
+standing eye height, about five metres from the subject, the whole entrance and part of the
+courtyard in frame); then the main subject and supported action; setting and two or three relevant
+details; focus; main light source, its direction, and seasonal cues if justified; visible material
+textures and color; a short constraint sentence.
 Identify it as a photorealistic editorial illustration in documentary style, in a single horizontal
 16:9 frame. Make it self-contained: the image model will not receive the article. Describe the
 desired scene positively rather than repeating a long blacklist. Keep these final constraints
 explicit: no added captions, logos, watermarks, borders, collage, or split screen; no invented
 incident details. Prefer framing away from signage and unbranded objects over unnaturally blank city
-surfaces. Any lettering that remains visible on signs, shopfronts, vehicles, or posters must be in
-Russian (Cyrillic script); state explicitly that there is no English or other Latin-alphabet text.
+surfaces. Any lettering that remains visible must be in Russian (Cyrillic script); state explicitly
+that there is no English or other Latin-alphabet text.
 Before returning, silently check that the scene is coherent, relevant, and does not visually assert
 unsupported news facts."""
 
 # Appended to every scene-generation prompt, because image models default to English
-# signage and the text-stage model may drop the rule from its paragraph.
+# signage and the text-stage model may drop the rule from its paragraph. It names no
+# places for lettering, so it does not prompt the model to add signs.
 IMAGE_TEXT_LANGUAGE_RULE = (
-    "All visible lettering, if any (signs, shopfronts, vehicles, posters), must be in Russian "
-    "Cyrillic script; no English or other Latin-alphabet text anywhere in the image."
+    "Any visible lettering must be in Russian Cyrillic script; no English or other "
+    "Latin-alphabet text anywhere in the image."
 )
 
 # The text-stage model does not receive image pixels. This instruction must remain
@@ -146,6 +163,99 @@ replace them with an invented description based on the headline:
 """
     + IMAGE_REFERENCE_EDIT_PROMPT
 )
+
+# Prepended to a scene prompt when real city photographs go with it. They show the
+# city's look; the scene itself still comes only from the article.
+STYLE_REFERENCE_PREAMBLE = (
+    "The attached photographs show ordinary streets and buildings of the real city. Use them "
+    "only as a visual reference for its architecture type, building materials, facade and roof "
+    "colors, greenery and street character. Do not reproduce any specific building, landmark, "
+    "sign, lettering, person or vehicle from them, and do not take their season, weather or "
+    "light. Create a new image of this scene:"
+)
+
+STYLE_REFERENCE_LIMIT = 2
+
+# Checked in order against the English scene prompt. The first match wins; an
+# interior scene gets no city photographs, and a scene with no match gets a street.
+_REFERENCE_CATEGORY_PATTERNS: tuple[tuple[str | None, re.Pattern[str]], ...] = (
+    (None, re.compile(r"\b(kitchen|interior|indoors|living room|stairwell|hallway)\b")),
+    ("kosa", re.compile(r"\b(spit|kosa|dunes?)\b")),
+    ("seafront", re.compile(r"\b(beach|seafront|promenade|shoreline|seashore|waterfront)\b")),
+    ("hill_view", re.compile(r"\b(hillside|overlook|rooftops|view (?:over|across|down))\b")),
+    ("park", re.compile(r"\b(park|alley of trees|public garden)\b")),
+    (
+        "private_sector",
+        re.compile(
+            r"\b(private (?:house|home|sector)|single-stor(?:e)?y|one-stor(?:e)?y|detached house|cottages?)\b"
+        ),
+    ),
+    (
+        "lowrise_blocks",
+        re.compile(r"\b((?:two|three|four|five)-stor(?:e)?y|brick apartment|low-rise)\b"),
+    ),
+    (
+        "panel_blocks",
+        re.compile(
+            r"\b(nine-stor(?:e)?y|panel|high-rise|tower block|apartment block|multi-stor(?:e)?y)\b"
+        ),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class CityReferencePhoto:
+    """One photograph from an edition's reference library."""
+
+    path: Path
+    category: str
+
+
+def load_city_reference_photos(edition_slug: str) -> tuple[CityReferencePhoto, ...]:
+    """Return the edition's reference photographs listed in its manifest, if any."""
+    slug = (edition_slug or "").strip()
+    if not slug or not re.fullmatch(r"[A-Za-z0-9_-]+", slug):
+        return ()
+    folder = Path("data/city_profiles") / f"{slug}_refs"
+    try:
+        with open(folder / "manifest.yaml", encoding="utf-8") as handle:
+            manifest = yaml.safe_load(handle) or {}
+    except (OSError, yaml.YAMLError):
+        return ()
+    photos = []
+    for entry in manifest.get("photos") or []:
+        if not isinstance(entry, dict):
+            continue
+        name, category = str(entry.get("file") or ""), str(entry.get("category") or "")
+        path = folder / name
+        if name and category and "/" not in name and path.is_file():
+            photos.append(CityReferencePhoto(path=path, category=category))
+    return tuple(photos)
+
+
+def reference_category_for_scene(scene_prompt: str) -> str | None:
+    """Map a scene prompt to a reference category; None means no city photographs."""
+    text = scene_prompt.lower()
+    for category, pattern in _REFERENCE_CATEGORY_PATTERNS:
+        if pattern.search(text):
+            return category
+    return "central_street"
+
+
+def select_city_reference_photos(
+    scene_prompt: str,
+    photos: Sequence[CityReferencePhoto],
+    limit: int = STYLE_REFERENCE_LIMIT,
+) -> list[CityReferencePhoto]:
+    """Pick up to `limit` photographs of the scene's category, stable for one prompt."""
+    category = reference_category_for_scene(scene_prompt)
+    pool = [photo for photo in photos if photo.category == category]
+    if not pool or limit < 1:
+        return []
+    seed = int.from_bytes(hashlib.sha256(scene_prompt.encode("utf-8")).digest()[:8], "big")
+    # Stable variety per prompt, not security.
+    return random.Random(seed).sample(pool, min(limit, len(pool)))  # noqa: S311
+
 
 CITY_NAMES_EN: dict[str, str] = {
     "Бердянск": "Berdyansk",
@@ -251,7 +361,7 @@ _IMAGES_API_SIZE_BY_MODEL: dict[str, str] = {"meta/muse-image": "1920x1080"}
 
 
 def _images_api_payload(
-    model: str, prompt: str, reference_image_bytes: Optional[bytes]
+    model: str, prompt: str, reference_images: Sequence[bytes] = ()
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": model,
@@ -262,12 +372,16 @@ def _images_api_payload(
     size = _IMAGES_API_SIZE_BY_MODEL.get(model.split(":", 1)[0])
     if size:
         payload["size"] = size
-    if reference_image_bytes:
-        b64_ref = base64.b64encode(reference_image_bytes).decode("utf-8")
+    if reference_images:
         payload["input_references"] = [
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_ref}"}}
+            {"type": "image_url", "image_url": {"url": _jpeg_data_url(image)}}
+            for image in reference_images
         ]
     return payload
+
+
+def _jpeg_data_url(image: bytes) -> str:
+    return f"data:image/jpeg;base64,{base64.b64encode(image).decode('utf-8')}"
 
 
 def load_city_visual_notes(edition_slug: str) -> tuple[str, ...]:
@@ -456,8 +570,13 @@ class NewsImageGenerator:
         prompt: str,
         output_dir: Optional[Path | str] = None,
         reference_image_bytes: Optional[bytes] = None,
+        style_reference_images: Sequence[bytes] = (),
     ) -> Optional[Path]:
-        """Generate image using OpenRouter direct routing with Google key failover and save to disk."""
+        """Generate image using OpenRouter direct routing with Google key failover and save to disk.
+
+        `reference_image_bytes` is a photo to edit. `style_reference_images` are city
+        photographs that show the look of the place; they are ignored in edit mode.
+        """
         if output_dir is None:
             base_dir = getattr(self.config.settings.article, "fallback_save_dir", "data/articles")
             output_dir = Path(base_dir) / "images"
@@ -465,8 +584,14 @@ class NewsImageGenerator:
             output_dir = Path(output_dir)
 
         output_dir.mkdir(parents=True, exist_ok=True)
-        if not reference_image_bytes:
+        reference_images: list[bytes]
+        if reference_image_bytes:
+            reference_images = [reference_image_bytes]
+        else:
+            reference_images = [image for image in style_reference_images if image]
             prompt = f"{prompt.rstrip()} {IMAGE_TEXT_LANGUAGE_RULE}"
+            if reference_images:
+                prompt = f"{STYLE_REFERENCE_PREAMBLE} {prompt}"
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         target_file = output_dir / f"editorial_{timestamp}.jpg"
 
@@ -474,15 +599,13 @@ class NewsImageGenerator:
         if self.openrouter_api_key:
             openrouter_url = f"{self.openrouter_base_url.rstrip('/')}/chat/completions"
             msg_content: str | list[dict[str, Any]]
-            if reference_image_bytes:
-                b64_ref = base64.b64encode(reference_image_bytes).decode("utf-8")
-                msg_content = [
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{b64_ref}"},
-                    },
-                    {"type": "text", "text": prompt},
+            if reference_images:
+                content_parts: list[dict[str, Any]] = [
+                    {"type": "image_url", "image_url": {"url": _jpeg_data_url(image)}}
+                    for image in reference_images
                 ]
+                content_parts.append({"type": "text", "text": prompt})
+                msg_content = content_parts
             else:
                 msg_content = prompt
 
@@ -512,7 +635,7 @@ class NewsImageGenerator:
                         resp = await client.post(
                             f"{self.openrouter_base_url.rstrip('/')}/images",
                             json=_images_api_payload(
-                                self.openrouter_image_model, prompt, reference_image_bytes
+                                self.openrouter_image_model, prompt, reference_images
                             ),
                             headers=headers,
                         )
@@ -586,13 +709,12 @@ class NewsImageGenerator:
         for idx, key in enumerate(gemini_image_keys, start=1):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
             parts: list[dict[str, Any]] = []
-            if reference_image_bytes:
-                b64_ref = base64.b64encode(reference_image_bytes).decode("utf-8")
+            for image in reference_images:
                 parts.append(
                     {
                         "inline_data": {
                             "mime_type": "image/jpeg",
-                            "data": b64_ref,
+                            "data": base64.b64encode(image).decode("utf-8"),
                         }
                     }
                 )

@@ -1485,11 +1485,15 @@ class PublicationGenerationService:
                     ):
                         try:
                             from src.image_generator import (
+                                CityReferencePhoto,
                                 NewsImageGenerator,
+                                load_city_reference_photos,
                                 load_city_visual_notes,
+                                select_city_reference_photos,
                             )
 
                             visual_notes: tuple[str, ...] = ()
+                            reference_library: tuple[CityReferencePhoto, ...] = ()
                             async with self.uow.transaction() as conn:
                                 slug_row = await (
                                     await conn.execute(
@@ -1499,6 +1503,7 @@ class PublicationGenerationService:
                                 ).fetchone()
                             if slug_row and slug_row[0]:
                                 visual_notes = load_city_visual_notes(str(slug_row[0]))
+                                reference_library = load_city_reference_photos(str(slug_row[0]))
                             img_gen = NewsImageGenerator(self.config, logger)
                             img_prompt = await img_gen.generate_prompt(
                                 title=title,
@@ -1506,10 +1511,19 @@ class PublicationGenerationService:
                                 article_text=body,
                                 local_visual_notes=visual_notes,
                             )
-                            photo_path = await img_gen.generate_image(img_prompt)
+                            references = select_city_reference_photos(img_prompt, reference_library)
+                            photo_path = await img_gen.generate_image(
+                                img_prompt,
+                                style_reference_images=[
+                                    ref.path.read_bytes() for ref in references
+                                ],
+                            )
                             if photo_path:
                                 article_meta["photo_path"] = str(photo_path)
                                 article_meta["image_prompt"] = img_prompt
+                                article_meta["image_reference_files"] = [
+                                    ref.path.name for ref in references
+                                ]
                                 logger.info("Generated article cover photo: %s", photo_path)
                         except Exception as exc:
                             logger.warning("Failed to generate article cover photo: %s", exc)

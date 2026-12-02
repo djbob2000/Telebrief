@@ -1,0 +1,348 @@
+# Reference photographs of Berdyansk for cover illustrations.
+# The image model uses them only as a style reference: architecture type, materials,
+# facade colours, greenery and street character. Covers never copy a specific building.
+# Selected on 2026-11-27 from Wikimedia Commons and DomoPhoto (all free licences).
+photos:
+- file: panel_blocks_286.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2021-12-11"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/224202/"
+- file: panel_blocks_291.jpg
+  category: panel_blocks
+  season: autumn
+  date_taken: "2021-11-28"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/223426/"
+- file: panel_blocks_293.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2021-12-11"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/224200/"
+- file: panel_blocks_296.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226433/"
+- file: panel_blocks_300.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226437/"
+- file: panel_blocks_309.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-22"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/227699/"
+- file: panel_blocks_310.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-22"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/227700/"
+- file: panel_blocks_311.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-22"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/227701/"
+- file: panel_blocks_313.jpg
+  category: panel_blocks
+  season: winter
+  date_taken: "2022-01-22"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/227826/"
+- file: panel_blocks_317.jpg
+  category: panel_blocks
+  season: autumn
+  date_taken: "2021-11-28"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/223427/"
+- file: lowrise_blocks_101.jpg
+  category: lowrise_blocks
+  season: autumn
+  date_taken: "2017-09-24 14:06:37"
+  author: "Каїра Федір"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%BE%D1%81%D1%82%D0%BF%D0%B5%D0%BA%D1%82_%D0%90%D0%B7%D0%BE%D0%B2%D1%81%D1%8C%D0%BA%D0%B8%D0%B9,_27.jpg"
+- file: lowrise_blocks_108.jpg
+  category: lowrise_blocks
+  season: autumn
+  date_taken: "2016-10-04 15:13:57"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA,_%D0%A3%D0%BD%D1%96%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%82%D0%B5%D1%82%D1%81%D1%8C%D0%BA%D0%B0,_37.jpg"
+- file: lowrise_blocks_299.jpg
+  category: lowrise_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226436/"
+- file: lowrise_blocks_301.jpg
+  category: lowrise_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226438/"
+- file: lowrise_blocks_303.jpg
+  category: lowrise_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226441/"
+- file: lowrise_blocks_304.jpg
+  category: lowrise_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226442/"
+- file: lowrise_blocks_318.jpg
+  category: lowrise_blocks
+  season: winter
+  date_taken: "2022-01-08"
+  author: "Максим Резнов"
+  license: "CC BY-SA 4.0"
+  source_url: "https://domophoto.ru/photo/226439/"
+- file: private_sector_009.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2016-10-04 14:26:49"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA,_%D0%A3%D0%BD%D1%96%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%82%D0%B5%D1%82%D1%81%D1%8C%D0%BA%D0%B0,_%D0%BD%D0%B5%D0%BF%D0%B0%D1%80%D0%BD%D0%B8%D0%B9_%D0%B1%D1%96%D0%BA.jpg"
+- file: private_sector_097.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2016-10"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA%2C_%D0%A1%D0%B2%D0%BE%D0%B1%D0%BE%D0%B4%D0%B8.jpg"
+- file: private_sector_102.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2016-10-05 07:15:29"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA,_%D0%9B%D1%8F-%D0%A1%D0%B5%D0%B9%D0%BD%D1%81%D1%8C%D0%BA%D0%B0,_41.jpg"
+- file: private_sector_172.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2017-09-24 14:26:56"
+  author: "Каїра Федір"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%92%D1%83%D0%BB._%D0%86%D1%82%D0%B0%D0%BB%D1%96%D0%B9%D1%81%D1%8C%D0%BA%D0%B0_3.jpg"
+- file: private_sector_189.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2016-10"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA%2C_%D0%A1%D0%B2%D0%BE%D0%B1%D0%BE%D0%B4%D0%B8%2C_83%2C_81.jpg"
+- file: private_sector_211.jpg
+  category: private_sector
+  season: autumn
+  date_taken: "2016-10-05 16:17:25"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA_01.jpg"
+- file: central_street_007.jpg
+  category: central_street
+  season: summer
+  date_taken: "2019-06-12"
+  author: "Voky89"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9A%D0%BE%D0%BD%D1%81%D1%83%D0%BB%D1%8C%D1%81%D1%8C%D0%BA%D0%B0_(%D0%9A%D0%BE%D0%BC%D1%83%D0%BD%D0%B0%D1%80%D1%96%D0%B2)_0941.jpg"
+- file: central_street_027.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2017-09"
+  author: "Каїра Федір"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%92%D1%83%D0%BB._%D0%86%D1%82%D0%B0%D0%BB%D1%96%D0%B9%D1%81%D1%8C%D0%BA%D0%B0_1.jpg"
+- file: central_street_031.jpg
+  category: central_street
+  season: summer
+  date_taken: "2020-08"
+  author: "Петро Халява"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%92%D1%83%D0%BB%D0%B8%D1%86%D1%8F_%D0%94%D1%8E%D0%BC%D1%96%D0%BD%D0%B0%2C_%D0%BC._%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA%2C_%D0%B2%D1%83%D0%BB._%D0%86%D1%82%D0%B0%D0%BB%D1%96%D0%B9%D1%81%D1%8C%D0%BA%D0%B0_%28%D0%94%D1%8E%D0%BC%D1%96%D0%BD%D0%B0%29.jpg"
+- file: central_street_082.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2017-09-24 14:07:49"
+  author: "Каїра Федір"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%BE%D1%81%D1%82%D0%BF%D0%B5%D0%BA%D1%82_%D0%90%D0%B7%D0%BE%D0%B2%D1%81%D1%8C%D0%BA%D0%B8%D0%B9,_27_%D0%B0.jpg"
+- file: central_street_128.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2016-10-04 14:05:48"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:Pushkina_Street,_Berdiansk_01.jpg"
+- file: central_street_139.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2016-10-08 13:33:21"
+  author: "Denis mamontov"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%A3%D0%BB%D1%8C%D1%8F%D0%BD%D0%BE%D0%B2%D0%B8%D1%85_%D0%B2%D1%83%D0%BB%D0%B8%D1%86%D1%8F.jpg"
+- file: central_street_204.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2017-09-24 14:25:43"
+  author: "Каїра Федір"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%92%D1%83%D0%BB._%D0%86%D1%82%D0%B0%D0%BB%D1%96%D0%B9%D1%81%D1%8C%D0%BA%D0%B0_2.jpg"
+- file: central_street_230.jpg
+  category: central_street
+  season: autumn
+  date_taken: "2017-09"
+  author: "Nataliya Shestakova"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:Berdyansk-2017_Konsulska_(Komunariv)_Street_01_(DSCF1248).jpg"
+- file: hill_view_034.jpg
+  category: hill_view
+  season: summer
+  date_taken: "2011-06"
+  author: "SunOrigin"
+  license: "CC BY 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%92%D0%B8%D0%B4_%D0%BD%D0%B0_%D0%9B%D0%B8%D1%81%D0%BA%D0%B8_%D1%81_%D0%90%D0%B7%D0%BC%D0%BE%D0%BB%D0%B0_-_panoramio.jpg"
+- file: hill_view_062.jpg
+  category: hill_view
+  season: summer
+  date_taken: "2012-06-19 20:24:26"
+  author: "Andrey Butko"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D0%BA_009.jpg"
+- file: hill_view_114.jpg
+  category: hill_view
+  season: summer
+  date_taken: "2012-06-19 20:22:58"
+  author: "Andrey Butko"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D0%BA_007.jpg"
+- file: hill_view_183.jpg
+  category: hill_view
+  season: summer
+  date_taken: "2012-06-19 20:34:50"
+  author: "Andrey Butko"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D0%BA_017.jpg"
+- file: hill_view_233.jpg
+  category: hill_view
+  season: summer
+  date_taken: "2012-06-19 20:29:48"
+  author: "Andrey Butko"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D0%BA_013.jpg"
+- file: seafront_015.jpg
+  category: seafront
+  season: summer
+  date_taken: "2011-06"
+  author: "Uberega"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%90%D0%B7%D0%BE%D0%B2%D1%81%D0%BA%D0%BE%D0%B5_%D0%BC%D0%BE%D1%80%D0%B5.jpg"
+- file: seafront_042.jpg
+  category: seafront
+  season: autumn
+  date_taken: "2007-09-07 06:19:02"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:Sea_of_Azov,_Berdiansk_01.jpg"
+- file: seafront_153.jpg
+  category: seafront
+  season: unknown
+  date_taken: "2015"
+  author: "В.Білецький"
+  license: "Public domain"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA%D0%B0_%D0%BA%D0%BE%D1%81%D0%B02.JPG"
+- file: seafront_192.jpg
+  category: seafront
+  season: spring
+  date_taken: "2017-04-14 18:29:23"
+  author: "Viktor Yepishin"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA,_%D0%90%D0%B7%D0%BE%D0%B2%D1%81%D1%8C%D0%BA%D0%B5_%D0%BC%D0%BE%D1%80%D0%B5_2.jpg"
+- file: seafront_199.jpg
+  category: seafront
+  season: autumn
+  date_taken: "2016-10-05 11:59:56"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA,_%D0%BC%D0%BE%D1%80%D0%B5_%D1%96_%D0%B4%D0%B5%D1%80%D0%B5%D0%B2%D0%BE.jpg"
+- file: kosa_113.jpg
+  category: kosa
+  season: unknown
+  date_taken: "Taken on 15 July 2011"
+  author: "SunOrigin"
+  license: "CC BY 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BB%D1%8F%D0%B6_%D0%BD%D0%B0_%D1%82%D1%80%D0%B5%D1%82%D1%8C%D0%B5%D0%B9_%D0%B4%D0%B0%D0%BC%D0%B1%D0%B5_-_panoramio.jpg"
+- file: kosa_181.jpg
+  category: kosa
+  season: summer
+  date_taken: "2014-08-23 10:32:30"
+  author: "Tw1npeaks"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D1%80%D0%BE%D0%B3%D0%B0_%D0%B4%D0%BE_%D0%BE%D0%B3%D0%BE%D0%BB%D0%BE%D0%B2%D0%BA%D0%B0_%D0%BA%D0%BE%D1%81%D0%B8.jpg"
+- file: kosa_224.jpg
+  category: kosa
+  season: summer
+  date_taken: "2008-07"
+  author: "Петроченко Віктор Іванович"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%B8%D0%BC%D0%BE%D1%80%D1%81%D1%8C%D0%BA%D0%B0_%D0%B3%D0%B0%D0%BB%D0%BE%D1%84%D1%96%D1%82%D0%BD%D0%B0_%D1%80%D0%BE%D1%81%D0%BB%D0%B8%D0%BD%D0%BD%D1%96%D1%81%D1%82%D1%8C._%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA%D0%B0_%D0%BA%D0%BE%D1%81%D0%B0.jpg"
+- file: park_003.jpg
+  category: park
+  season: summer
+  date_taken: "2020-08-21 19:07:20"
+  author: "Lubov aleks"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%A6%D0%B5%D0%BD%D1%82%D1%80%D0%B0%D0%BB%D1%8C%D0%BD%D0%B0_%D0%B0%D0%BB%D0%B5%D1%8F_%D0%B2_%D0%BF%D0%B0%D1%80%D0%BA%D1%83._%D0%9F%D0%B0%D0%BC'%D1%8F%D1%82%D0%BA%D0%B0_%D1%81%D0%B0%D0%B4%D0%BE%D0%B2%D0%BE-%D0%BF%D0%B0%D1%80%D0%BA%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE_%D0%BC%D0%B8%D1%81%D1%82%D0%B5%D1%86%D1%82%D0%B2%D0%B0_%C2%AB%D0%9F%D0%B0%D1%80%D0%BA_%D1%96%D0%BC._%D0%A8%D0%BC%D1%96%D0%B4%D1%82%D0%B0%C2%BB,_%D0%BC._%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA.jpg"
+- file: park_147.jpg
+  category: park
+  season: summer
+  date_taken: "2020-08-21"
+  author: "Lubov aleks"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D1%80%D1%96%D0%B6%D0%BA%D0%B8_%D0%B2_%D0%BF%D0%B0%D1%80%D0%BA%D1%83_%D0%B4%D0%BE_%D1%83%D0%BD%D1%96%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%82%D0%B5%D1%82%D1%83._%D0%9F%D0%B0%D0%BC'%D1%8F%D1%82%D0%BA%D0%B0_%D1%81%D0%B0%D0%B4%D0%BE%D0%B2%D0%BE-%D0%BF%D0%B0%D1%80%D0%BA%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE_%D0%BC%D0%B8%D1%81%D1%82%D0%B5%D1%86%D1%82%D0%B2%D0%B0_%C2%AB%D0%9F%D0%B0%D1%80%D0%BA_%D1%96%D0%BC._%D0%A8%D0%BC%D1%96%D0%B4%D1%82%D0%B0%C2%BB,_%D0%BC._%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA.jpg"
+- file: park_158.jpg
+  category: park
+  season: autumn
+  date_taken: "2016-10"
+  author: "Dmytro Petishkin"
+  license: "CC BY 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:Park_Shmidta%2C_Berdiansk_01.jpg"
+- file: park_207.jpg
+  category: park
+  season: summer
+  date_taken: "2012-08-25 18:32:07"
+  author: "Стас Клевцов"
+  license: "CC BY-SA 3.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%9F%D0%B0%D1%80%D0%BA%D0%BE%D0%B2%D0%B0_%D1%81%D1%82%D0%B5%D0%B6%D0%BA%D0%B0,_%D0%BF%D0%B0%D1%80%D0%BA_%D1%96%D0%BC._%D0%A9%D0%BC%D1%96%D0%B4%D1%82%D0%B0.jpg"
+- file: park_229.jpg
+  category: park
+  season: summer
+  date_taken: "2020-08-21"
+  author: "Lubov aleks"
+  license: "CC BY-SA 4.0"
+  source_url: "https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D1%80%D1%96%D0%B6%D0%BA%D0%B8_%D0%B2_%D0%BF%D0%B0%D1%80%D0%BA%D1%83._%D0%9F%D0%B0%D0%BC'%D1%8F%D1%82%D0%BA%D0%B0_%D1%81%D0%B0%D0%B4%D0%BE%D0%B2%D0%BE-%D0%BF%D0%B0%D1%80%D0%BA%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE_%D0%BC%D0%B8%D1%81%D1%82%D0%B5%D1%86%D1%82%D0%B2%D0%B0_%C2%AB%D0%9F%D0%B0%D1%80%D0%BA_%D1%96%D0%BC._%D0%A8%D0%BC%D1%96%D0%B4%D1%82%D0%B0%C2%BB,_%D0%BC._%D0%91%D0%B5%D1%80%D0%B4%D1%8F%D0%BD%D1%81%D1%8C%D0%BA.jpg"

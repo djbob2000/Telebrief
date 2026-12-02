@@ -36,12 +36,12 @@ def test_images_api_helpers() -> None:
     assert _extract_images_api_bytes(data) == JPEG
     assert _extract_images_api_bytes({"data": []}) is None
 
-    payload = _images_api_payload("meta/muse-image", "a street", b"ref")
+    payload = _images_api_payload("meta/muse-image", "a street", [b"ref"])
     assert payload["aspect_ratio"] == "16:9"
     assert payload["size"] == "1920x1080"
-    assert "size" not in _images_api_payload("openai/gpt-image-2.5-sunburst", "a street", None)
+    assert "size" not in _images_api_payload("openai/gpt-image-2.5-sunburst", "a street")
     assert payload["input_references"][0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
-    assert "input_references" not in _images_api_payload("meta/muse-image", "a street", None)
+    assert "input_references" not in _images_api_payload("meta/muse-image", "a street")
 
 
 class FakeClient:
