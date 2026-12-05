@@ -281,6 +281,38 @@ def _numeral_in_text(token: str, text: str) -> bool:
     return token in text
 
 
+TEMPERATURE_CLAIM_PREFIX = "temperature:"
+_TEMPERATURE_UNIT_AFTER_RE = re.compile(r"\s*(?:°\s*[CcСс]?(?!\w)|градус\w*)", re.IGNORECASE)
+_TEMPERATURE_SIGN_BEFORE_RE = re.compile(r"(?:−|минус\s+)\s*$", re.IGNORECASE)
+# Words that tell a number is a temperature. A bare hyphen does not count: "Бердянск - 26" is not -26.
+_TEMPERATURE_WORD_RE = re.compile(r"градус|°|мороз|температур|минус|−", re.IGNORECASE)
+
+
+def _temperature_span(text: str, start: int, end: int) -> tuple[int, int, str] | None:
+    """Return the span and digits when a plain integer is written as a temperature."""
+    digits = text[start:end]
+    if not digits.isdigit():
+        return None
+    unit = _TEMPERATURE_UNIT_AFTER_RE.match(text, end)
+    sign = _TEMPERATURE_SIGN_BEFORE_RE.search(text[max(0, start - 8) : start])
+    if unit is None and sign is None:
+        return None
+    t_start = start - len(sign.group(0)) if sign else start
+    t_end = unit.end() if unit else end
+    return t_start, t_end, digits
+
+
+def _temperature_supported(digits: str, sources: Sequence[str]) -> bool:
+    """A temperature is supported only when a source names the number next to a temperature word."""
+    number_re = re.compile(rf"(?<!\d){re.escape(digits)}(?!\d)")
+    for src in sources:
+        for m in number_re.finditer(src):
+            window = src[max(0, m.start() - 16) : m.end() + 16]
+            if _TEMPERATURE_WORD_RE.search(window):
+                return True
+    return False
+
+
 @lru_cache(maxsize=65536)
 def _stem(word: str) -> str:
     """Conservative Russian/Ukrainian suffix trimmer for entity/relation token matching."""
@@ -714,6 +746,20 @@ def extract_concrete_claims(text: str) -> tuple[ConcreteClaim, ...]:
         start, end = m.start(), m.end()
         if any(s_start <= start and end <= s_end for s_start, s_end in structured_spans):
             continue
+        temperature = _temperature_span(text, start, end)
+        if temperature is not None:
+            # "−26 градусов" is a temperature, not the bare number 26 from elsewhere.
+            t_start, t_end, digits = temperature
+            raw_temp = text[t_start:t_end]
+            claims.append(
+                ConcreteClaim(
+                    kind="number",
+                    raw=raw_temp,
+                    normalized=f"{TEMPERATURE_CLAIM_PREFIX}{digits}",
+                    excerpt=raw_temp,
+                )
+            )
+            continue
         raw = m.group(0)
         norm = normalize_support_text(raw)
         claims.append(ConcreteClaim(kind="number", raw=raw, normalized=norm, excerpt=raw))
@@ -949,6 +995,17 @@ def find_unsupported_claims(
             if not any(
                 _quoted_term_in_supports(spelling, norm_supports)
                 for spelling in (norm, *terminology_variant_spellings(norm))
+            ):
+                unsupported.append(claim)
+
+        elif claim.kind == "number" and norm.startswith(TEMPERATURE_CLAIM_PREFIX):
+            temperature_sources = [
+                combined_support_norm,
+                *norm_supports,
+                *(normalize_support_text(st) for st in all_known_draft_supports if st),
+            ]
+            if not _temperature_supported(
+                norm[len(TEMPERATURE_CLAIM_PREFIX) :], temperature_sources
             ):
                 unsupported.append(claim)
 
