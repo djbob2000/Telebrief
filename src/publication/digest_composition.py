@@ -25,6 +25,9 @@ COMPOSITION_POLICY_VERSION = "digest_composition_v10-synthesis-cost-recency"
 # factor keeps a margin above the highest observed ratio; the writer still
 # fits Telegram's ceiling and the size-only repair call remains the backstop.
 _SYNTHESIS_COST_PERCENT = 65
+# Unresolved-area facts of one service and state form one unit only up to this many facts,
+# so a unit's priority (the maximum of its members) does not pull in unrelated weak facts.
+_UNRESOLVED_UNIT_MAX_FACTS = 3
 
 
 class DigestFactRelationKind(str, Enum):
@@ -1061,6 +1064,38 @@ def _core_service_domains(fact: DigestFactRecord) -> set[str]:
     return domains or {"core_other"}
 
 
+_MISSING_PERSON_VERBS = ("пропал", "пропала", "пропали", "пропало")
+_MISSING_PERSON_NOUNS = (
+    "человек",
+    "мужчина",
+    "женщина",
+    "мужчину",
+    "женщину",
+    "ребенок",
+    "ребёнок",
+    "ребенка",
+    "ребёнка",
+    "пожилой",
+    "пожилая",
+)
+_PERSONAL_HELP_RE = re.compile(r"\bпросит\w*\s+(?:срочно\s+)?помо\w*", re.IGNORECASE)
+_PERSONAL_REQUEST_PRIORITY_CAP = 47
+
+
+def _is_missing_person_alert(fact: DigestFactRecord | None) -> bool:
+    """A public search for a missing person is safety information for residents."""
+    if fact is None:
+        return False
+    tokens = set(_words(fact.text.casefold()))
+    return bool(tokens.intersection(_MISSING_PERSON_VERBS)) and bool(
+        tokens.intersection(_MISSING_PERSON_NOUNS)
+    )
+
+
+def _is_personal_help_request(text: str) -> bool:
+    return bool(_PERSONAL_HELP_RE.search(text))
+
+
 def _priority(card: Any, fact: DigestFactRecord | None) -> int:
     raw_importance = getattr(card, "importance", "medium")
     if isinstance(raw_importance, (int, float)) and not isinstance(raw_importance, bool):
@@ -1096,12 +1131,21 @@ def _priority(card: Any, fact: DigestFactRecord | None) -> int:
     fact_signal = _fact_signal_text(fact)
     safety_signal = _matches_fact_signal(
         f"{signals} {fact_signal}", _CORE_SAFETY_FACT_TERMS, _CORE_SAFETY_FACT_PREFIXES
-    )
+    ) or _is_missing_person_alert(fact)
     core_service_signal = _core_service_fact_signal(fact)
     service_signal = _service_domain_signal(card) or core_service_signal
     urgency = 32 if safety_signal else 24 if core_service_signal else 14 if service_signal else 0
     current = 8 if fact and (fact.effective_time or fact.observed_time) else 0
-    return importance + urgency + current
+    score = importance + urgency + current
+    if (
+        fact is not None
+        and not (safety_signal or core_service_signal)
+        and _is_personal_help_request(fact.text)
+    ):
+        # A personal plea for one household names no service, area or public event.
+        # It stays in the digest when the budget allows, but does not outrank service news.
+        score = min(score, _PERSONAL_REQUEST_PRIORITY_CAP)
+    return score
 
 
 def _synthesized_cost(raw_cost: int) -> int:
@@ -1201,8 +1245,22 @@ def build_digest_composition(
     for record in records:
         # Composition units keep distinct propositions as separate fact records
         # while placing same-area/service material together for coherent writing.
-        key = (record.rubric_id, record.canonical_area, record.canonical_service)
+        area = record.canonical_area
+        if area.startswith("unknown:") and record.canonical_service and record.service_state:
+            # Streets that do not resolve to an area still share one service and state
+            # (e.g. several "no power" reports). Group them so the writer sees one block
+            # instead of several overlapping items; chunks below keep each unit small.
+            area = f"unknown:{record.canonical_service}:{record.service_state}"
+        key = (record.rubric_id, area, record.canonical_service)
         groups.setdefault(key, []).append(record)
+    for key in list(groups):
+        members = groups[key]
+        if not key[1].startswith("unknown:") or len(members) <= _UNRESOLVED_UNIT_MAX_FACTS:
+            continue
+        del groups[key]
+        for index in range(0, len(members), _UNRESOLVED_UNIT_MAX_FACTS):
+            chunk_key = (key[0], f"{key[1]}#{index // _UNRESOLVED_UNIT_MAX_FACTS}", key[2])
+            groups[chunk_key] = members[index : index + _UNRESOLVED_UNIT_MAX_FACTS]
 
     stories_with_records = {sid for rec in records for sid in rec.story_ids}
     story_placeholder_keys: list[tuple[str, str]] = []
