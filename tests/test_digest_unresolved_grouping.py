@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from types import SimpleNamespace
 
@@ -123,12 +124,36 @@ def test_facts_without_a_service_state_stay_separate() -> None:
     assert all(len(unit.fact_ids) == 1 for unit in result.units)
 
 
+def _alert(text: str) -> bool:
+    return _is_missing_person_alert(SimpleNamespace(text=text, canonical_service=""))
+
+
 def test_missing_person_search_is_safety_information() -> None:
-    fact = SimpleNamespace(text="В районе проспекта пропал человек с деменцией.")
-    assert _is_missing_person_alert(fact)
+    assert _alert("В районе проспекта пропал человек с деменцией.")
+    assert _alert("Разыскивается пропавший мужчина 70 лет.")
+    # "пенсионер" is a person here, not the pension service.
+    assert _alert("Пропал пенсионер, ушёл из дома утром.")
     # A lost connection or lost light is a service report, not a search.
-    assert not _is_missing_person_alert(SimpleNamespace(text="У провайдера пропала связь."))
-    assert not _is_missing_person_alert(SimpleNamespace(text="Пропал свет на улице."))
+    assert not _alert("У провайдера пропала связь.")
+    assert not _alert("Пропал свет на улице.")
+    assert not _alert("У пожилой соседки пропал свет.")
+    assert not _alert("Пропал газ, 200 человек без отопления.")
+
+
+def test_a_story_is_never_split_between_unresolved_units() -> None:
+    plan, cards, evidence = _fixture(3)
+    # The second Story reports two streets; with the third it would exceed three facts.
+    extra = dataclasses.replace(
+        plan.required_facts[1], fact_id="power-street-1b", text="На улице 1-й Б без света."
+    )
+    # Listed last, so a plain three-fact slice would put it in a unit apart from its Story.
+    plan = dataclasses.replace(plan, required_facts=(*plan.required_facts, extra))
+
+    result = _build(plan, cards, evidence)
+
+    for story_id in plan.story_ids:
+        owners = [unit for unit in result.units if story_id in unit.story_ids]
+        assert len(owners) == 1, story_id
 
 
 def test_personal_help_request_ranks_below_its_unchanged_score_without_a_service() -> None:

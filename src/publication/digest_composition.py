@@ -1065,18 +1065,27 @@ def _core_service_domains(fact: DigestFactRecord) -> set[str]:
 
 
 _MISSING_PERSON_VERBS = ("пропал", "пропала", "пропали", "пропало")
-_MISSING_PERSON_NOUNS = (
+_MISSING_PERSON_VERB_PREFIXES = ("пропавш", "разыскива", "розыск")
+_MISSING_PERSON_NOUN_PREFIXES = (
     "человек",
-    "мужчина",
-    "женщина",
-    "мужчину",
-    "женщину",
-    "ребенок",
-    "ребёнок",
-    "ребенка",
-    "ребёнка",
-    "пожилой",
-    "пожилая",
+    "мужчин",
+    "женщин",
+    "ребен",
+    "ребён",
+    "подрост",
+    "девоч",
+    "девушк",
+    "мальчик",
+    "пожил",
+    "пенсионер",
+    "дедушк",
+    "бабушк",
+    "отец",
+    "отца",
+    "мать",
+    "матер",
+    "сын",
+    "доч",
 )
 _PERSONAL_HELP_RE = re.compile(r"\bпросит\w*\s+(?:срочно\s+)?помо\w*", re.IGNORECASE)
 _PERSONAL_REQUEST_PRIORITY_CAP = 47
@@ -1086,9 +1095,17 @@ def _is_missing_person_alert(fact: DigestFactRecord | None) -> bool:
     """A public search for a missing person is safety information for residents."""
     if fact is None:
         return False
-    tokens = set(_words(fact.text.casefold()))
-    return bool(tokens.intersection(_MISSING_PERSON_VERBS)) and bool(
-        tokens.intersection(_MISSING_PERSON_NOUNS)
+    tokens = _words(fact.text)
+    people = {t for t in tokens if t.startswith(_MISSING_PERSON_NOUN_PREFIXES)}
+    if not people or not _matches_fact_signal(
+        fact.text, _MISSING_PERSON_VERBS, _MISSING_PERSON_VERB_PREFIXES
+    ):
+        return False
+    # "У пожилой соседки пропал свет" is a service report, not a search. Person words
+    # are left out of this check: "пенсионер" must not read as the pension service.
+    rest = " ".join(sorted(tokens - people))
+    return fact.canonical_service.strip().casefold() not in _CORE_SERVICE_FACT_CATEGORIES and (
+        not _matches_fact_signal(rest, _CORE_SERVICE_FACT_TERMS, _CORE_SERVICE_FACT_PREFIXES)
     )
 
 
@@ -1188,6 +1205,55 @@ def _is_essential(card: Any, unit_priority: int) -> bool:
     return False
 
 
+_UNRESOLVED_POOL_EXCLUDED = frozenset({"", "unknown", "unspecified", "unresolved"})
+
+
+def _unresolved_pool_key(record: DigestFactRecord) -> tuple[str, str, str, str] | None:
+    """Pool key for a fact without a resolved area and with a known service and state."""
+    if not record.canonical_area.startswith("unknown:") or not record.story_ids:
+        return None
+    service = record.canonical_service.strip()
+    state = record.service_state.strip()
+    if service.casefold() in _UNRESOLVED_POOL_EXCLUDED:
+        return None
+    if state.casefold() in _UNRESOLVED_POOL_EXCLUDED:
+        return None
+    return (record.rubric_id, "unknown", service, state)
+
+
+def _unresolved_chunks(
+    members: list[DigestFactRecord], by_id: dict[str, Any]
+) -> list[list[DigestFactRecord]]:
+    """Split pooled facts into units of whole Stories, strongest and newest first.
+
+    A Story never spans two chunks, so pooling does not join Stories into one admission
+    package beyond their own chunk. A chunk holds up to _UNRESOLVED_UNIT_MAX_FACTS facts;
+    a Story with more facts forms a chunk of its own.
+    """
+    by_story: dict[str, list[DigestFactRecord]] = {}
+    for record in members:
+        by_story.setdefault(record.story_ids[0], []).append(record)
+
+    def rank(story_id: str) -> tuple[int, float, str]:
+        story_records = by_story[story_id]
+        card = by_id.get(story_id)
+        priority = max(_priority(card, r) for r in story_records) if card is not None else 0
+        moments = [m for r in story_records if (m := _record_recency(r)) is not None]
+        return (-priority, -max(moments) if moments else float("inf"), story_id)
+
+    chunks: list[list[DigestFactRecord]] = []
+    current: list[DigestFactRecord] = []
+    for story_id in sorted(by_story, key=rank):
+        story_records = by_story[story_id]
+        if current and len(current) + len(story_records) > _UNRESOLVED_UNIT_MAX_FACTS:
+            chunks.append(current)
+            current = []
+        current.extend(story_records)
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def build_digest_composition(
     plan: DigestPresentationPlan,
     cards: Any,
@@ -1242,25 +1308,36 @@ def build_digest_composition(
             )
 
     groups: dict[tuple[str, str, str], list[DigestFactRecord]] = {}
+    pools: dict[tuple[str, str, str, str], list[DigestFactRecord]] = {}
+    story_pools: dict[str, set[tuple[str, str, str, str]]] = {}
     for record in records:
         # Composition units keep distinct propositions as separate fact records
         # while placing same-area/service material together for coherent writing.
-        area = record.canonical_area
-        if area.startswith("unknown:") and record.canonical_service and record.service_state:
-            # Streets that do not resolve to an area still share one service and state
-            # (e.g. several "no power" reports). Group them so the writer sees one block
-            # instead of several overlapping items; chunks below keep each unit small.
-            area = f"unknown:{record.canonical_service}:{record.service_state}"
-        key = (record.rubric_id, area, record.canonical_service)
-        groups.setdefault(key, []).append(record)
-    for key in list(groups):
-        members = groups[key]
-        if not key[1].startswith("unknown:") or len(members) <= _UNRESOLVED_UNIT_MAX_FACTS:
-            continue
-        del groups[key]
-        for index in range(0, len(members), _UNRESOLVED_UNIT_MAX_FACTS):
-            chunk_key = (key[0], f"{key[1]}#{index // _UNRESOLVED_UNIT_MAX_FACTS}", key[2])
-            groups[chunk_key] = members[index : index + _UNRESOLVED_UNIT_MAX_FACTS]
+        key = (record.rubric_id, record.canonical_area, record.canonical_service)
+        pool_key = _unresolved_pool_key(record)
+        if pool_key is not None:
+            pools.setdefault(pool_key, []).append(record)
+            for story_id in record.story_ids:
+                story_pools.setdefault(story_id, set()).add(pool_key)
+        else:
+            groups.setdefault(key, []).append(record)
+    for pool_key, members in pools.items():
+        # Streets that do not resolve to an area still share one service and state
+        # (e.g. several "no power" reports), so the writer gets one block instead of
+        # several overlapping items. A Story whose unresolved facts fall into several
+        # pools keeps per-fact units: pooling it would chain those pools into one
+        # all-or-nothing admission package.
+        pooled = [r for r in members if all(len(story_pools[s]) == 1 for s in r.story_ids)]
+        pooled_ids = {r.fact_id for r in pooled}
+        for record in members:
+            if record.fact_id not in pooled_ids:
+                groups[(record.rubric_id, record.canonical_area, record.canonical_service)] = [
+                    record
+                ]
+        for index, chunk in enumerate(_unresolved_chunks(pooled, by_id)):
+            groups[(pool_key[0], f"unknown:{pool_key[2]}:{pool_key[3]}#{index}", pool_key[2])] = (
+                chunk
+            )
 
     stories_with_records = {sid for rec in records for sid in rec.story_ids}
     story_placeholder_keys: list[tuple[str, str]] = []
