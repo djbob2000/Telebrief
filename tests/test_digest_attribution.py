@@ -558,3 +558,28 @@ def test_items_sharing_a_duplicated_fact_are_all_targeted() -> None:
     _, targets, _ = _digest_repair_request(checkpoint)
 
     assert set(targets) == {"item:switch-on", "item:roster"}
+
+
+def test_named_chat_visit_clause_is_removed_and_fact_kept() -> None:
+    """A reader must not see the chat name as the source; the reported fact stays."""
+    from src.publication.digest_narrative import _fix_chat_leaks
+    from src.publication.digest_quality_diagnostics import _CHAT_SLANG_OR_METADATA_RE
+
+    text = (
+        "Житель Бердянска услышал взрыв и зашёл в чат «Перекличка», "
+        "чтобы разобраться, что к чему; другой житель подтвердил это сообщение."
+    )
+
+    repaired = _fix_chat_leaks(text)
+
+    assert repaired == "Житель Бердянска услышал взрыв; другой житель подтвердил это сообщение."
+    assert _CHAT_SLANG_OR_METADATA_RE.search(repaired) is None
+
+
+def test_chat_visit_repair_is_idempotent_and_leaves_shop_visits_alone() -> None:
+    from src.publication.digest_narrative import _fix_chat_leaks
+
+    once = _fix_chat_leaks("Житель услышал взрыв и зашёл в чат «Перекличка», чтобы понять.")
+    assert _fix_chat_leaks(once) == once
+    shop = "Мастер пошёл в магазин «Пушка», и вода появилась."
+    assert _fix_chat_leaks(shop) == shop

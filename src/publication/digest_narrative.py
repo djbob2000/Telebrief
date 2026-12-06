@@ -428,10 +428,20 @@ def _fix_chat_leaks_unquoted(text: str) -> str:
     return t
 
 
+# "\u2026\u0438 \u0437\u0430\u0448\u0451\u043b \u0432 \u0447\u0430\u0442 \u00ab\u041f\u0435\u0440\u0435\u043a\u043b\u0438\u0447\u043a\u0430\u00bb, \u0447\u0442\u043e\u0431\u044b \u0440\u0430\u0437\u043e\u0431\u0440\u0430\u0442\u044c\u0441\u044f, \u0447\u0442\u043e \u043a \u0447\u0435\u043c\u0443": a named chat is
+# the reader-visible source of the report (chat kitchen, \u00a70.9). The visit clause
+# is removed whole; the reported fact before it and after the ";" is kept.
+_NAMED_CHAT_VISIT_RE = re.compile(
+    r"\s+\u0438\s+(?:\u0437\u0430\u0448\u0451\u043b|\u0437\u0430\u0448\u043b\u0430|\u0437\u0430\u0448\u043b\u0438|\u0437\u0430\u0448\u0435\u043b)\s+\u0432\s+\u0447\u0430\u0442[\u0430-\u044f\u0451]*\s+\u00ab[^\u00bb]*\u00bb(?:,\s*\u0447\u0442\u043e\u0431\u044b\s+[^;.!?]*)?",
+    re.IGNORECASE,
+)
+
+
 def _fix_chat_leaks(text: str) -> str:
     """Normalize prose outside quotes while retaining every quoted word."""
     from src.publication.digest_quality_diagnostics import _TEMPORAL_CHAIN_RE
 
+    text = _NAMED_CHAT_VISIT_RE.sub("", text)
     marker = "\ue000"
     while marker in text:
         marker += "\ue000"
