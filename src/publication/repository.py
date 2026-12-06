@@ -788,7 +788,12 @@ class PublicationRepository:
         publication_type: str,
         source_cutoff_at: dt.datetime,
     ) -> tuple[int, dt.datetime] | None:
-        """The previous succeeded issue of the same edition and type, by source cutoff."""
+        """The previous succeeded issue of the same edition and type, by source cutoff.
+
+        Preview runs (dry-runs) are excluded: they succeed without delivering an issue,
+        so counting them would move the window start past material nobody has read.
+        The rule mirrors ``src.jobs.publication._is_preview_run``.
+        """
         cursor = await conn.execute(
             """
             SELECT id, source_cutoff_at
@@ -797,6 +802,12 @@ class PublicationRepository:
               AND publication_type = %s
               AND status = 'succeeded'
               AND source_cutoff_at < %s
+              AND COALESCE(metadata->>'preview', 'false') <> 'true'
+              AND (
+                    request_key IS NULL
+                 OR (request_key NOT LIKE 'preview:%%'
+                     AND request_key NOT LIKE 'publication-intent:preview:%%')
+              )
             ORDER BY source_cutoff_at DESC, id DESC
             LIMIT 1
             """,

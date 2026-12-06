@@ -726,7 +726,7 @@ When evaluating semantic changes, make sure the test corpus was produced by the 
 
 ## 4.4 Reporting window
 
-For `daily_article` and the digest types, the window starts at `max(source_cutoff_at − lookback, source_cutoff_at of the previous succeeded run of the same edition and publication type)`. It never exceeds the lookback. The window is frozen in `publication_runs.metadata["publication_window"]` when the run is sealed, and a replay reuses it. The article's `PublicationWindow.lookback_start` uses the same start. Rolling weekly articles and calendar period reviews keep their own windows (§0.12).
+For `daily_article` and the digest types, the window starts at `max(source_cutoff_at − lookback, source_cutoff_at of the previous succeeded non-preview run of the same edition and publication type)`. Preview (dry-run) runs never count as the previous issue. It never exceeds the lookback. The window is frozen in `publication_runs.metadata["publication_window"]` when the run is sealed, and a replay reuses it. The article's `PublicationWindow.lookback_start` uses the same start. Rolling weekly articles and calendar period reviews keep their own windows (§0.12).
 
 ---
 

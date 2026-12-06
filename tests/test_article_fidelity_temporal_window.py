@@ -209,3 +209,16 @@ def test_ensure_persists_the_window_once_at_sealing() -> None:
     assert spec.window_start == RUN_389_CUTOFF
     assert window_spec_from_metadata(run.metadata) == spec
     assert any(sql.lstrip().startswith("UPDATE publication_runs") for sql in conn.statements)
+
+
+def test_previous_issue_lookup_excludes_preview_runs() -> None:
+    # A dry-run succeeds without delivering an issue. If it counted as the previous issue,
+    # the next window would start at the dry-run's cutoff and skip the material in between.
+    conn = _Conn(previous_row=(389, RUN_389_CUTOFF))
+
+    asyncio.run(PublicationRepository().resolve_run_publication_window(conn, _run()))
+
+    lookup = next(sql for sql in conn.statements if "FROM publication_runs" in sql)
+    assert "metadata->>'preview'" in lookup
+    assert "'preview:%%'" in lookup
+    assert "'publication-intent:preview:%%'" in lookup
