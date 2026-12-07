@@ -277,6 +277,20 @@ stable_context:
         status: verified_planning_area
         source_refs:
         - brd_general_plan
+      - id: yuzhgidromash
+        name: Южгидромаш
+        city_part: gora
+        aliases:
+        - Южгидромаш
+        - Южгидромаша
+        - Южгидромаше
+        - Южгидромашу
+        - Південгідромаш
+        - ЮГМ
+        description: Район вокруг завода «Южгидромаш»; жители называют его «Южгидромаш» или сокращённо «ЮГМ» (это одно и то же место). Находится на горе, но не входит в официальный район «Нагорная часть», который лежит ближе, до ЮГМ. Начало длинной улицы Кирова (Европейской) находится рядом с ЮГМ.
+        status: editorial_local_knowledge
+        source_refs:
+        - editor_2026_12_07
       - id: lampovy
         name: Ламповый
         aliases:
@@ -427,6 +441,18 @@ stable_context:
       note: Замаскированное ругательство («сука»), написанное так, чтобы его не удалил антимат; такого района или улицы в городе нет.
       source_refs:
       - editor_2026_11_05
+    - id: autocorrect_tekla
+      name: Текла
+      forms:
+      - Текла
+      - Теклы
+      - Текле
+      - Теклу
+      - улице текла
+      - улица текла
+      note: Улицы «Текла» в Бердянске нет. «По улице текла» — автозамена телефона разбила слово «потекла»; в сообщении «на ртс дали вчера по улице текла» речь о том, что на РТС потекла вода из крана.
+      source_refs:
+      - editor_2026_12_07
     terminology:
     - variant: перефрезк
       canonical: переврезк
@@ -495,6 +521,17 @@ stable_context:
     - id: central_market
       name: Центральный рынок
       type: market
+    - id: market_akz
+      name: рынок АКЗ
+      aliases:
+      - рынок АКЗ
+      - рынок на АКЗ
+      - АКЗ рынок
+      type: market
+      area_hint: akz
+      description: Рынок в микрорайоне АКЗ. Жители называют его просто «рынок», когда речь идёт об АКЗ; в тексте редакции пишется «рынок АКЗ», чтобы не путать с Центральным рынком.
+      source_refs:
+      - editor_2026_12_07
     - id: city_cemetery
       name: Городское кладбище
       type: cemetery
@@ -4905,7 +4942,27 @@ stable_context:
       - entity_id: street:Ростовська
         canonical_name: Ростовська
         object_type: street
-        aliases: []
+        aliases:
+        # «Ростовские дома» are the houses on this street (АКЗ). Confirmed by the editor
+        # on 2026-12-07. Bare forms carry a preposition, so «Ростовскую обл.» does not match.
+        - text: на Ростовской
+          status: editor_confirmed_russian_form
+          source_ref: editor_2026_12_07
+        - text: по Ростовской
+          status: editor_confirmed_russian_form
+          source_ref: editor_2026_12_07
+        - text: Ростовские дома
+          status: colloquial_building_group
+          source_ref: editor_2026_12_07
+        - text: Ростовских домов
+          status: colloquial_building_group
+          source_ref: editor_2026_12_07
+        - text: Ростовских домах
+          status: colloquial_building_group
+          source_ref: editor_2026_12_07
+        - text: Ростовским домам
+          status: colloquial_building_group
+          source_ref: editor_2026_12_07
         area_memberships:
         - area_set: municipal_neighborhood_committees_2021
           area_id: akz
@@ -6575,6 +6632,8 @@ stable_context:
       - entity_id: street:Європейська
         canonical_name: Європейська
         object_type: street
+        # A long street. Its beginning is next to Южгидромаш (ЮГМ), so residents write
+        # «ЮГМ, Кирова 54». Confirmed by the editor on 2026-12-07.
         colloquial_area_ids:
         - gora
         aliases:
@@ -6991,6 +7050,7 @@ operational_context:
 sources:
   editor_2026_10_17: Editorial geography note (Gora vs lower city), 2026-10-17
   editor_2026_11_05: Editorial geography note (Azovkabel on Gora; lower town areas; panel blocks are 9-storey, 5-storey are brick; 8-ха is 8 Марта; Щука is masked profanity, not a place), 2026-11-05
+  editor_2026_12_07: Editorial geography note (рынок АКЗ is not the Central market; «ростовские дома» are the houses on Ростовская in АКЗ; ЮГМ = Южгидромаш; «по улице текла» is an autocorrect split of «потекла», there is no Текла street; ЮГМ is on the hill but outside the official Нагорная часть; the start of the long Кирова street is next to ЮГМ), 2026-12-07
   brd_neighborhood_committees_2021: https://brd.gov.ua/documents/158004-pro-vnesennia-zmin-do-risennia-berdianskoyi-miskoyi-radi-vid-01082002-no-18-pro-nadannia-dozvolu-na-stvorennia-komitetiv-m
   brd_general_plan: https://brd.gov.ua/pages/58950-generalnii-plan-berdianska
   brd_areas_map: https://brd.ua/areas/
