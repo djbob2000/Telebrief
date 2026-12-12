@@ -272,9 +272,10 @@ def _resolve_openrouter_max_tokens(requested: int | None) -> int:
 def _is_openrouter_free_router(model: str) -> bool:
     """Return whether the model is OpenRouter's free auto-router pool.
 
-    The pool mixes free models. A free model that reasons without a bound spends
-    the whole stage budget on hidden reasoning and returns no visible content at
-    effort="low"; calls to the pool therefore never reason.
+    The pool mixes free models. Reasoning tokens count against max_tokens, and a
+    free model that reasons without a bound can spend the whole budget on hidden
+    reasoning, leaving no visible content. A lower effort level does not bound
+    this, so calls to the pool never reason.
     """
     return model.strip().lower() == OPENROUTER_FREE_MODEL
 
