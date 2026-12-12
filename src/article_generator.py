@@ -707,7 +707,7 @@ class ArticleGenerator:
         # model into the cascade slot so the writer keeps using it.
         editorial_slot_model = (
             config.openrouter_model
-            if config.settings.ai_provider in ("openrouter", "orcarouter")
+            if config.settings.ai_provider in ("openrouter", "orcarouter", "tokenharbor")
             else None
         )
         self.provider: AIProvider = ensure_provider_cascade(

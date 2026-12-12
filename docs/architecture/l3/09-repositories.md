@@ -11,7 +11,7 @@ group: "Платформа"
 Компоненты простыми словами — в [Основных компонентах](#l1-components); соответствие названий документа и кода — в [глоссарии](#l1-names).
 
 ::: tldr
-**TL;DR для разработчика.** Один Python-репозиторий `Telebrief` (Python 3.14, async), один образ Docker на пять процессов Compose, PostgreSQL 19 с pgvector как единственное хранилище и очередь задач (Procrastinate). Модели — через OpenRouter; генеративные — строго из списка в `.env`. Эта документация лежит в `docs/` того же репозитория, собирается в один `index.html` и в образ не входит.
+**TL;DR для разработчика.** Один Python-репозиторий `Telebrief` (Python 3.14, async), один образ Docker на пять процессов Compose, PostgreSQL 19 с pgvector как единственное хранилище и очередь задач (Procrastinate). Модели — через OpenRouter; фоновая обработка может идти через TokenHarbor. Генеративные модели — строго из списка в `.env`. Эта документация лежит в `docs/` того же репозитория, собирается в один `index.html` и в образ не входит.
 :::
 
 ### Части репозитория
@@ -37,7 +37,7 @@ group: "Платформа"
 | Telegram-чтение | Telethon | Чтение чатов от имени пользовательской сессии (`sessions/user.session`) |
 | Telegram-бот и канал | python-telegram-bot, Bot API | Команды владельца, публикация в канал, уведомления |
 | Длинные статьи | Telegra.ph API | Страница статьи, ссылка на неё — в канал |
-| LLM и эмбеддинги | `openai` SDK → OpenRouter | Gate, Rich Analysis, отбор, автор, редактор, эмбеддинги |
+| LLM и эмбеддинги | `openai` SDK → OpenRouter; фоновая обработка — TokenHarbor (free-модель) при заданной `TOKENHARBOR_PROCESSING_MODEL` | Gate, Rich Analysis, отбор, автор, редактор, эмбеддинги |
 | База данных | PostgreSQL 19 + pgvector (`pgvector/pgvector:pg19`), psycopg 3, psycopg-pool | Все данные, векторы фрагментов и сюжетов |
 | Очередь задач | Procrastinate (в той же PostgreSQL) | Сбор, обработка, Gate, публикация, обслуживание, периодические задачи |
 | Браузер | Playwright (Chromium) | Сбор Facebook; сейчас выключен |
@@ -78,7 +78,10 @@ group: "Платформа"
 | Настройка | Для чего |
 | --- | --- |
 | `OPENROUTER_MODEL` | Слоты публикации через запятую: основной `deepseek/deepseek-v4.1-flash-1017:floor`, резервные `openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` |
-| `OPENROUTER_PROCESSING_MODEL` | Фоновая обработка: Gate, Rich Analysis, хроника |
+| `OPENROUTER_PROCESSING_MODEL` | Фоновая обработка через OpenRouter: Gate, Rich Analysis, хроника; работает как фолбэк фонового шлюза TokenHarbor. Пул `openrouter/free` вызывается без reasoning: часть его free-моделей тратит весь бюджет стадии на рассуждения и возвращает пустой ответ |
+| `ORCAROUTER_MODEL` | Слоты публикации при провайдере `orcarouter`: тот же OpenRouter-клиент, но через `https://api.orcarouter.ai/v1` с ключом `ORCAROUTER_API_KEY` |
+| `TOKENHARBOR_MODEL` | Слоты публикации при провайдере `tokenharbor`: тот же OpenRouter-клиент, но через `https://tokenharbor.ai/v1` с ключом `TOKENHARBOR_API_KEY`. Free-модели (`deepseek-v4.1-flash:free`) берут из 7-дневного аллоуэнса аккаунта. Лимит запросов: 60 в минуту и 1800 в час. Суточного лимита у аккаунта нет |
+| `TOKENHARBOR_PROCESSING_MODEL` | Фон на TokenHarbor при любом `ai_provider`: Gate, Rich Analysis, хроника. Это первый слот фона, прежний фон OpenRouter остаётся фолбэком, автор и редактор не меняются (см. [ADR-0014](#adr-0014)). Пустое значение: фонового слота TokenHarbor нет |
 | `OPENROUTER_IMAGE_MODEL`, `GEMINI_IMAGE_MODEL` | Обложки статей; прямой Google-вариант — только если задан |
 | `config.yaml` → `embedding` | Эмбеддинги фрагментов: `qwen/qwen3-embedding-8b:floor`, размерность 1536, таймаут 300 с |
 
@@ -86,7 +89,9 @@ group: "Платформа"
 
 `validate_model_allowed` (`src/ai_providers.py`) отклоняет генеративную модель, не объявленную в переменных `ENV_MODEL_VARS`, до сетевого запроса; суффикс вроде `:floor` при сравнении отбрасывается. Модель эмбеддингов этой проверкой не покрыта, а при пустом списке переменных проверка ничего не ограничивает ([Риски](#l3-risks)). Значения в `.env.example` — пример и могут отличаться от рабочих.
 
-**Учёт расходов.** Каждый завершённый ответ модели записывается в `llm_usage_events` одной строкой: стадия, модель, провайдер, процесс-источник (`origin`, имя запущенного скрипта, например `worker.py` или `preview_article.py`), токены входа, кэша, выхода и reasoning и стоимость из `usage.cost` ответа OpenRouter. Стадию задаёт `llm_call_context` (`src/llm_telemetry.py`) в месте вызова: `event_triage`, `event_analysis`, `publication_selection`, `digest_writer`, `digest_condense`, `digest_editor`, `article_writer`, `article_editor`, `chronicle_week`, `chronicle_rollup`, `situation_memory`, `image_prompt`, `image_generation` (картинка выпуска), `embedding` (эмбеддинги фрагментов), `rubric_embedding` (эмбеддинги рубрик и карточек дайджеста), `claim_embedding` (запрос исторического контекста); вызовы без контекста (прежние пути) пишутся как `untagged`. `LLMUsageRecorder` (`src/llm_usage.py`) копит записи в памяти и пишет их одной транзакцией раз в 5 секунд; `ApplicationInfrastructure` ставит его при `open()` и дописывает остаток при `close()`. Ошибка записи только логируется и не влияет на вызов модели; строка лога `llm_usage` остаётся в любом случае. Учитываются также эмбеддинги (`src/embedding_providers.py`), генерация картинок (`src/image_generator.py`: OpenRouter через `chat/completions` или `/images`, прямой Gemini) и провайдеры Google и Anthropic; не учитывается только локальный Ollama. Провайдеры без `usage.cost` (Google, Anthropic, прямой Gemini) пишут строку с токенами и `cost_usd = NULL`; отчёт выводит такие вызовы отдельной строкой и не включает их в $. Запрос, завершившийся ошибкой, строки не создаёт. Отчёт: `scripts/llm_cost_report.py`.
+`resolve_processing_provider` (`src/processing/providers.py`) передаёт `openrouter_base_url` в `create_provider`. Поэтому при провайдере `orcarouter` или `tokenharbor` фон вызывает модель на адресе этого шлюза, а не на `openrouter.ai`.
+
+**Учёт расходов.** Каждый завершённый ответ модели записывается в `llm_usage_events` одной строкой: стадия, модель, провайдер, процесс-источник (`origin`, имя запущенного скрипта, например `worker.py` или `preview_article.py`), токены входа, кэша, выхода и reasoning и стоимость из `usage.cost` ответа. Стадию задаёт `llm_call_context` (`src/llm_telemetry.py`) в месте вызова: `event_triage`, `event_analysis`, `publication_selection`, `digest_writer`, `digest_condense`, `digest_editor`, `article_writer`, `article_editor`, `chronicle_week`, `chronicle_rollup`, `situation_memory`, `image_prompt`, `image_generation` (картинка выпуска), `embedding` (эмбеддинги фрагментов), `rubric_embedding` (эмбеддинги рубрик и карточек дайджеста), `claim_embedding` (запрос исторического контекста); вызовы без контекста (прежние пути) пишутся как `untagged`. `LLMUsageRecorder` (`src/llm_usage.py`) копит записи в памяти и пишет их одной транзакцией раз в 5 секунд; `ApplicationInfrastructure` ставит его при `open()` и дописывает остаток при `close()`. Ошибка записи только логируется и не влияет на вызов модели; строка лога `llm_usage` остаётся в любом случае. Учитываются также эмбеддинги (`src/embedding_providers.py`), генерация картинок (`src/image_generator.py`: OpenRouter через `chat/completions` или `/images`, прямой Gemini) и провайдеры Google и Anthropic; не учитывается только локальный Ollama. Провайдеры без `usage.cost` (Google, Anthropic, прямой Gemini) пишут строку с токенами и `cost_usd = NULL`; отчёт выводит такие вызовы отдельной строкой и не включает их в $. Запрос, завершившийся ошибкой, строки не создаёт. Отчёт: `scripts/llm_cost_report.py`.
 
 ### Где настройки
 

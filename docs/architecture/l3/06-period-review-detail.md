@@ -56,7 +56,7 @@ sequenceDiagram
 
 - **Сюжеты недели** (`load_chronicle_stories`): сюжеты с текущей ревизией и опорами `PUBLISH`, до 6 сообщений на сюжет (`MAX_REPORTS_PER_STORY`), тема по `story_theme` (семейства сервисов → темы `THEME_LABELS`).
 - **Текущие линии темы** за `RUNNING_STORYLINE_DAYS = 35` дней, не больше `MAX_RUNNING_STORYLINES = 60` — чтобы новая неделя продолжала линию, а не открывала новую.
-- **Модель:** `OPENROUTER_PROCESSING_MODEL` (та же, что у Gate), таймаут запроса `CHRONICLE_REQUEST_TIMEOUT_SECONDS = 900`, ответ до `MODEL_MAX_TOKENS = 32 000`.
+- **Модель:** провайдер обработки (`TOKENHARBOR_PROCESSING_MODEL` при заданном фоновом шлюзе, иначе `OPENROUTER_PROCESSING_MODEL`; та же, что у Gate), таймаут запроса `CHRONICLE_REQUEST_TIMEOUT_SECONDS = 900`, ответ до `MODEL_MAX_TOKENS = 32 000`.
 
 ### Processing (что не видно на диаграмме)
 

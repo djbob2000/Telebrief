@@ -96,7 +96,7 @@ npx skills add Dodaios/ste80-humanizer --global --agent cursor
 npx skills add Dodaios/ste80-humanizer --global --agent '*'
 ```
 
-Without `--global`, the skill goes into the current project only. The [skills CLI](https://github.com/vercel-labs/skills) from Vercel works with Claude Code, Codex, Cursor, OpenCode and many more agents.
+Without `--global`, the skill goes into the current project only. The [skills CLI](https://github.com/vercel-labs/skills) from Vercel works with Claude Code, Codex, Cursor and many more agents.
 
 ### Claude Code plugin
 

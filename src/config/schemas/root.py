@@ -146,6 +146,14 @@ class Config:
     openrouter_models: list[str] = field(default_factory=list)
     openrouter_processing_model: str = ""
     openrouter_image_model: str = "google/gemini-3.1-flash-lite-image"
+    orcarouter_api_key: str = field(default="", repr=False)
+    orcarouter_base_url: str = "https://api.orcarouter.ai/v1"
+    orcarouter_model: str = ""
+    orcarouter_processing_model: str = ""
+    tokenharbor_api_key: str = field(default="", repr=False)
+    tokenharbor_base_url: str = "https://tokenharbor.ai/v1"
+    tokenharbor_model: str = ""
+    tokenharbor_processing_model: str = ""
     openai_base_url: str = ""
     anthropic_api_key: str = ""
     google_api_keys: list[str] = field(default_factory=list, repr=False)

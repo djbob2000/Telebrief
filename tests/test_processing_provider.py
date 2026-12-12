@@ -32,10 +32,15 @@ def _config(provider: str = "openrouter", *, processing_model: str = "") -> Simp
         anthropic_api_key="anthropic-key",
         gemini_api_key="google-key",
         openrouter_api_key="router-key",
+        openrouter_base_url="https://openrouter.ai/api/v1",
         openrouter_model="editorial/primary",
         openrouter_model_2="editorial/backup",
         openrouter_models=["editorial/primary", "editorial/backup"],
         openrouter_processing_model=processing_model,
+        tokenharbor_api_key="",
+        tokenharbor_base_url="https://tokenharbor.ai/v1",
+        tokenharbor_model="",
+        tokenharbor_processing_model="",
     )
 
 
@@ -149,9 +154,11 @@ def test_non_openrouter_without_injection_builds_the_configured_provider() -> No
         anthropic_api_key="anthropic-key",
         google_api_key="google-key",
         openrouter_api_key="router-key",
+        openrouter_base_url="https://openrouter.ai/api/v1",
         openrouter_model="editorial/primary",
         openrouter_model_2="editorial/backup",
         openrouter_models=["editorial/primary", "editorial/backup"],
+        api_timeout=300,
     )
 
 
@@ -185,3 +192,111 @@ def test_event_authority_from_runtime_uses_the_shared_processing_resolver() -> N
         runtime, config, logging.getLogger("src.processing.event_authority")
     )
     assert service.triage_service.ai is processing_provider
+
+
+def test_processing_provider_uses_the_configured_gateway_base_url() -> None:
+    # A gateway other than OpenRouter keeps its own base URL: without it the
+    # processing stages would send its key to openrouter.ai and fail auth.
+    runtime = SimpleNamespace()
+    config = _config(processing_model="processing/dedicated")
+    config.openrouter_base_url = "https://tokenharbor.ai/v1"
+    constructed_provider = RecordingProvider()
+    logger = logging.getLogger("test")
+
+    with patch(
+        "src.processing.providers.create_provider", return_value=constructed_provider
+    ) as create:
+        resolve_processing_provider(runtime, config, logger)
+
+    assert create.call_args.kwargs["openrouter_base_url"] == "https://tokenharbor.ai/v1"
+
+
+def test_processing_provider_without_a_configured_base_url_keeps_the_client_default() -> None:
+    runtime = SimpleNamespace()
+    config = _config()
+    del config.openrouter_base_url
+    constructed_provider = RecordingProvider()
+
+    with patch(
+        "src.processing.providers.create_provider", return_value=constructed_provider
+    ) as create:
+        resolve_processing_provider(runtime, config, logging.getLogger("test"))
+
+    assert create.call_args.kwargs["openrouter_base_url"] == ""
+
+
+def test_tokenharbor_takes_the_background_while_the_writer_stays_on_openrouter() -> None:
+    # The writer keeps its paid OpenRouter cascade; only the background moves.
+    runtime = SimpleNamespace()
+    config = _config("openrouter", processing_model="processing/dedicated")
+    config.tokenharbor_api_key = "thk-key"
+    config.tokenharbor_processing_model = "deepseek-v4.1-flash:free"
+    writer_fallback = RecordingProvider()
+    background = RecordingProvider()
+    ProviderCascade.reset_global_state()
+
+    with (
+        patch("src.processing.providers.OpenAIProvider", return_value=background) as harbor,
+        patch(
+            "src.processing.providers.create_provider", return_value=writer_fallback
+        ) as editorial,
+    ):
+        provider = resolve_processing_provider(runtime, config, logging.getLogger("test"))
+        response = asyncio.run(
+            provider.chat_completion(
+                messages=[{"role": "user", "content": "test"}],
+                model=config.settings.ai_model,
+            )
+        )
+
+    assert response == "response from deepseek-v4.1-flash:free"
+    assert [slot[0] for slot in provider.providers] == [
+        "tokenharbor-processing",
+        "openrouter-processing",
+    ]
+    assert [slot[2] for slot in provider.providers] == [
+        "deepseek-v4.1-flash:free",
+        "processing/dedicated",
+    ]
+    assert harbor.call_args.kwargs["api_key"] == "thk-key"
+    assert harbor.call_args.kwargs["base_url"] == "https://tokenharbor.ai/v1"
+    assert background.models == ["deepseek-v4.1-flash:free"]
+    assert writer_fallback.models == []
+    # The writer's own request model is untouched: the background override takes
+    # the slot model, so the editorial cascade is never asked for a completion.
+    assert config.settings.ai_model == "editorial/request-model"
+    assert editorial.call_args.kwargs["openrouter_model"] == "processing/dedicated"
+
+
+def test_tokenharbor_background_without_its_key_keeps_the_openrouter_lane() -> None:
+    runtime = SimpleNamespace()
+    config = _config("openrouter", processing_model="processing/dedicated")
+    config.tokenharbor_processing_model = "deepseek-v4.1-flash:free"
+    transport = RecordingProvider()
+    ProviderCascade.reset_global_state()
+
+    with patch("src.ai_providers.OpenAIProvider", return_value=transport):
+        provider = resolve_processing_provider(runtime, config, logging.getLogger("test"))
+        response = asyncio.run(
+            provider.chat_completion(
+                messages=[{"role": "user", "content": "test"}],
+                model=config.settings.ai_model,
+            )
+        )
+
+    assert response == "response from processing/dedicated"
+    assert [slot[0] for slot in provider.providers] == ["openrouter-processing"]
+
+
+def test_tokenharbor_as_the_whole_provider_does_not_repeat_the_background_slot() -> None:
+    runtime = SimpleNamespace()
+    config = _config("tokenharbor", processing_model="deepseek-v4.1-flash:free")
+    config.tokenharbor_api_key = "thk-key"
+    config.tokenharbor_processing_model = "deepseek-v4.1-flash:free"
+    transport = RecordingProvider()
+    ProviderCascade.reset_global_state()
+
+    with patch("src.ai_providers.OpenAIProvider", return_value=transport):
+        provider = resolve_processing_provider(runtime, config, logging.getLogger("test"))
+
+    assert [slot[0] for slot in provider.providers] == ["openrouter-processing"]

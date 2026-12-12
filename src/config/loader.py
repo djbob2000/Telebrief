@@ -103,6 +103,42 @@ def _load_and_validate_env_vars(
     openrouter_image_model = (
         os.getenv("OPENROUTER_IMAGE_MODEL") or "google/gemini-3.1-flash-lite-image"
     )
+    orcarouter_api_key = (os.getenv("ORCAROUTER_API_KEY") or "").strip()
+    orcarouter_base_url = (
+        os.getenv("ORCAROUTER_BASE_URL") or "https://api.orcarouter.ai/v1"
+    ).strip()
+    orcarouter_model = (os.getenv("ORCAROUTER_MODEL") or "").strip()
+    orcarouter_processing_model = (
+        os.getenv("ORCAROUTER_PROCESSING_MODEL") or orcarouter_model
+    ).strip()
+    tokenharbor_api_key = (os.getenv("TOKENHARBOR_API_KEY") or "").strip()
+    tokenharbor_base_url = (
+        os.getenv("TOKENHARBOR_BASE_URL") or "https://tokenharbor.ai/v1"
+    ).strip()
+    tokenharbor_model = (os.getenv("TOKENHARBOR_MODEL") or "").strip()
+    tokenharbor_processing_model = (
+        os.getenv("TOKENHARBOR_PROCESSING_MODEL") or tokenharbor_model
+    ).strip()
+    if ai_provider == "orcarouter":
+        # OrcaRouter speaks the OpenRouter protocol, so one client serves both
+        # routers: its key, base URL and models take the OpenRouter fields.
+        openrouter_api_key = orcarouter_api_key
+        openrouter_base_url = orcarouter_base_url
+        if orcarouter_model:
+            openrouter_models = [orcarouter_model]
+            openrouter_model = orcarouter_model
+            openrouter_model_2 = ""
+        openrouter_processing_model = orcarouter_processing_model
+    if ai_provider == "tokenharbor":
+        # TokenHarbor speaks the OpenRouter protocol too, so its key, base URL and
+        # models take the same fields and one client serves every gateway.
+        openrouter_api_key = tokenharbor_api_key
+        openrouter_base_url = tokenharbor_base_url
+        if tokenharbor_model:
+            openrouter_models = [tokenharbor_model]
+            openrouter_model = tokenharbor_model
+            openrouter_model_2 = ""
+        openrouter_processing_model = tokenharbor_processing_model
     log_level = os.getenv("LOG_LEVEL", "INFO")
 
     missing_vars = []
@@ -121,6 +157,10 @@ def _load_and_validate_env_vars(
         missing_vars.append("GEMINI_API_KEY")
     elif ai_provider == "openrouter" and not openrouter_api_key:
         missing_vars.append("OPENROUTER_API_KEY")
+    elif ai_provider == "orcarouter" and not orcarouter_api_key:
+        missing_vars.append("ORCAROUTER_API_KEY")
+    elif ai_provider == "tokenharbor" and not tokenharbor_api_key:
+        missing_vars.append("TOKENHARBOR_API_KEY")
 
     if (
         embedding_provider == "openrouter"
@@ -162,6 +202,14 @@ def _load_and_validate_env_vars(
         "openrouter_models": openrouter_models,
         "openrouter_processing_model": openrouter_processing_model,
         "openrouter_image_model": openrouter_image_model,
+        "orcarouter_api_key": orcarouter_api_key,
+        "orcarouter_base_url": orcarouter_base_url,
+        "orcarouter_model": orcarouter_model,
+        "orcarouter_processing_model": orcarouter_processing_model,
+        "tokenharbor_api_key": tokenharbor_api_key,
+        "tokenharbor_base_url": tokenharbor_base_url,
+        "tokenharbor_model": tokenharbor_model,
+        "tokenharbor_processing_model": tokenharbor_processing_model,
         "log_level": log_level,
     }
 

@@ -24,13 +24,23 @@ from src.config.schemas.publication import (
 )
 from src.config.schemas.root import SUPPORTED_LANGUAGES
 
-_SUPPORTED_PROVIDERS = {"openai", "ollama", "anthropic", "google", "openrouter"}
+_SUPPORTED_PROVIDERS = {
+    "openai",
+    "ollama",
+    "anthropic",
+    "google",
+    "openrouter",
+    "orcarouter",
+    "tokenharbor",
+}
 _PROVIDER_DEFAULT_MODELS = {
     "openai": "gpt-5-nano",
     "anthropic": "claude-sonnet-4-5-20250929",
     "ollama": "llama3",
     "google": "gemini-3.6-flash",
     "openrouter": "minimax/minimax-m3:free:floor",
+    "orcarouter": "deepseek/deepseek-v4.1-flash-free",
+    "tokenharbor": "deepseek-v4.1-flash:free",
 }
 
 
@@ -51,7 +61,11 @@ def _resolve_ai_settings(settings_dict: dict) -> tuple:
 
     env_model = os.getenv("AI_MODEL")
     if not env_model:
-        if ai_provider == "openrouter":
+        if ai_provider == "orcarouter":
+            env_model = os.getenv("ORCAROUTER_MODEL")
+        elif ai_provider == "tokenharbor":
+            env_model = os.getenv("TOKENHARBOR_MODEL")
+        elif ai_provider == "openrouter":
             env_model = os.getenv("OPENROUTER_MODEL")
         elif ai_provider == "openai":
             env_model = os.getenv("OPENAI_MODEL")
@@ -654,6 +668,7 @@ def _parse_event_pipeline_config(settings_dict: dict) -> EventPipelineConfig:
             "triage_split_max_extra_calls_per_cycle", 8
         ),
         triage_singleton_recovery_enabled=_val_bool("triage_singleton_recovery_enabled", True),
+        triage_interval_seconds=_val_nonneg_int("triage_interval_seconds", 0),
         live_batch_size=_val_pos_int("live_batch_size", 100),
         backfill_batch_size=_val_pos_int("backfill_batch_size", 500),
         revision_processing_batch_size=_val_pos_int("revision_processing_batch_size", 50),

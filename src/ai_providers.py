@@ -22,7 +22,11 @@ from openai import BadRequestError as OpenAIBadRequestError
 from openai import InternalServerError as OpenAIInternalServerError
 
 from src.llm_telemetry import get_llm_call_context
-from src.llm_usage import record_call_usage, record_llm_usage, usage_record_from_response
+from src.llm_usage import (
+    record_call_usage,
+    record_llm_usage,
+    usage_record_from_response,
+)
 
 GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GOOGLE_MAX_OUTPUT_TOKENS = 65_536
@@ -31,9 +35,14 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 # the whole stage budget on hidden reasoning and return empty content, so calls
 # to this pool always run without reasoning.
 OPENROUTER_FREE_MODEL = "openrouter/free"
+TOKENHARBOR_BASE_URL = "https://tokenharbor.ai/v1"
 
 ENV_MODEL_VARS = (
     "OPENROUTER_MODEL",
+    "ORCAROUTER_MODEL",
+    "ORCAROUTER_PROCESSING_MODEL",
+    "TOKENHARBOR_MODEL",
+    "TOKENHARBOR_PROCESSING_MODEL",
     "OPENROUTER_MODEL_2",
     "OPENROUTER_PROCESSING_MODEL",
     "OPENROUTER_IMAGE_MODEL",
@@ -372,7 +381,12 @@ def _provider_attempts_instrumented(provider: Any) -> bool:
     if type(provider) is ProviderCascade:
         return all(_provider_attempts_instrumented(slot[1]) for slot in provider.providers)
     # Subclass overrides/custom providers cannot promise these exact callsites.
-    return type(provider) in (OpenAIProvider, GoogleProvider, OllamaProvider, AnthropicProvider)
+    return type(provider) in (
+        OpenAIProvider,
+        GoogleProvider,
+        OllamaProvider,
+        AnthropicProvider,
+    )
 
 
 @contextmanager
@@ -448,7 +462,7 @@ class ProviderCascade(AIProvider):
 
     def __init__(
         self,
-        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str | None]],
+        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str]],
         logger: logging.Logger,
         *,
         cooldown_seconds: float = 900.0,
@@ -1079,7 +1093,13 @@ class OpenAIProvider(AIProvider):
         response_format: Dict[str, Any] | None = None,
     ) -> str:
         validate_model_allowed(model)
-        is_openrouter = "openrouter" in self.base_url
+        # Every gateway here speaks the OpenRouter protocol, so the router quirks
+        # (max_tokens, reasoning, floor routing) apply to all of them.
+        is_openrouter = (
+            "openrouter" in self.base_url
+            or "orcarouter" in self.base_url
+            or "tokenharbor" in self.base_url
+        )
         if is_openrouter and _is_openrouter_free_router(model):
             # Reasoning tokens count against max_tokens, and a free pool member
             # that thinks without a bound returns an empty stage answer.
@@ -1152,7 +1172,14 @@ class OpenAIProvider(AIProvider):
         if response_format is not None:
             create_kwargs["response_format"] = response_format
 
-        provider_label = "OpenRouter" if is_openrouter else "OpenAI"
+        if "orcarouter" in self.base_url:
+            provider_label = "OrcaRouter"
+        elif "tokenharbor" in self.base_url:
+            provider_label = "TokenHarbor"
+        elif is_openrouter:
+            provider_label = "OpenRouter"
+        else:
+            provider_label = "OpenAI"
         prompt_chars = sum(len(m.get("content") or "") for m in messages)
         self.logger.info(
             "→ %s request: model=%s max_tokens=%s prompt_chars=%s",
@@ -1704,6 +1731,11 @@ def create_provider(  # noqa: C901
         ValueError: If provider_name is unknown or required keys are missing
     """
     name = provider_name.lower()
+    if name in ("orcarouter", "tokenharbor"):
+        # OrcaRouter and TokenHarbor are OpenRouter-compatible gateways: the same
+        # client, with their key, base URL and models mapped onto the OpenRouter
+        # ones.
+        name = "openrouter"
 
     if name == "openai":
         if not openai_api_key:
@@ -1822,7 +1854,8 @@ def create_provider(  # noqa: C901
 
     raise ValueError(
         f"Unknown AI provider: '{provider_name}'. "
-        f"Supported providers: openai, ollama, anthropic, google, openrouter"
+        f"Supported providers: openai, ollama, anthropic, google, openrouter, "
+        f"orcarouter, tokenharbor"
     )
 
 
