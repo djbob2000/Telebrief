@@ -125,6 +125,13 @@ settings:
     event_processing_cycle_lease_seconds: 600
     event_processing_stage_lease_seconds: 600
     authority_provider_timeout_seconds: 540
+    # A JSON answer that never arrives is a transport failure, not a Story verdict.
+    # 0 disables the re-ask and restores the old behaviour.
+    envelope_retries: 2
+    # Do not start a re-ask with less time than this left in the stage deadline.
+    envelope_retry_min_seconds: 45
+    # A Story whose answers degenerate this many cycles in a row is exhausted.
+    degenerate_max_attempts: 6
     authority_shard_count: 1
     revision_processing_batch_size: 50
     triage_max_input_chars: 48000

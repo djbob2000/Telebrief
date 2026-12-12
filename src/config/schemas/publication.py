@@ -154,6 +154,12 @@ class EventPipelineConfig:
     authority_coordination_lease_seconds: int = 10
     event_processing_stage_lease_seconds: int = 600
     authority_provider_timeout_seconds: int = 540
+    # A JSON answer that never arrives is a transport failure, not a Story verdict.
+    # 0 disables the re-ask. Re-asks start only with this much stage time left.
+    envelope_retries: int = 2
+    envelope_retry_min_seconds: int = 45
+    # A Story whose answers degenerate this many cycles in a row is exhausted.
+    degenerate_max_attempts: int = 6
     authority_shard_count: int = 1
     triage_max_input_chars: int = 48_000
     triage_split_max_extra_calls_per_cycle: int = 8
@@ -187,9 +193,13 @@ class EventPipelineConfig:
             "event_processing_stage_lease_seconds",
             "authority_provider_timeout_seconds",
             "triage_split_max_extra_calls_per_cycle",
+            "envelope_retry_min_seconds",
+            "degenerate_max_attempts",
         ):
             if getattr(self, field_name) <= 0:
                 raise ValueError(f"{field_name} must be positive")
+        if self.envelope_retries < 0:
+            raise ValueError("envelope_retries must not be negative")
         for field_name in ("triage_reasoning_effort", "analysis_reasoning_effort"):
             effort = getattr(self, field_name)
             if effort is not None and effort not in ALLOWED_REASONING_EFFORTS:

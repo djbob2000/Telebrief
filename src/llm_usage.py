@@ -51,6 +51,9 @@ class LLMUsageRecord:
     story_count: int | None
     finish_reason: str | None
     elapsed_ms: int | None
+    # Model the router actually used (``response.model``). The free pool answers as
+    # one of its members, while ``model`` keeps the requested alias.
+    routed_model: str | None = None
 
 
 def _field(container: Any, name: str) -> Any:
@@ -91,6 +94,7 @@ def usage_record_from_response(
     model: str,
     elapsed_seconds: float | None,
     finish_reason: str | None,
+    routed_model: str | None = None,
 ) -> LLMUsageRecord:
     """Build a record from a provider response and the current call context.
 
@@ -119,6 +123,7 @@ def usage_record_from_response(
         story_count=context.story_count if context is not None else None,
         finish_reason=finish_reason,
         elapsed_ms=int(elapsed_seconds * 1000) if elapsed_seconds is not None else None,
+        routed_model=routed_model,
     )
 
 

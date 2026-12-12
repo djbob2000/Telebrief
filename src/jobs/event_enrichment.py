@@ -104,6 +104,8 @@ async def process_event_enrichment_task(story_id: int, assignment_id: int) -> No
         uow=runtime.uow,
         max_output_tokens=cfg.analysis_max_output_tokens,
         reasoning_effort=cfg.analysis_reasoning_effort,
+        envelope_retries=cfg.envelope_retries,
+        envelope_retry_min_seconds=float(cfg.envelope_retry_min_seconds),
     )
     try:
         outcome = await analysis_service.analyze_story_outcome(
@@ -146,6 +148,7 @@ async def process_event_enrichment_task(story_id: int, assignment_id: int) -> No
                 max_attempts=cfg.analysis_max_attempts_per_assignment,
                 base_backoff_seconds=cfg.provider_retry_backoff_seconds,
                 max_backoff_seconds=cfg.provider_retry_backoff_max_seconds,
+                degenerate_max_attempts=cfg.degenerate_max_attempts,
                 now=now,
             )
             await retry_repo.record_failure(

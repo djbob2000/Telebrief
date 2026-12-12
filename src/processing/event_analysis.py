@@ -37,6 +37,7 @@ from src.processing.operational_semantics import (
     has_unstructured_publish_service_access,
     normalize_service_state_evidence,
 )
+from src.processing.response_envelope import complete_json_envelope
 from src.repositories.embeddings import _vec_to_list
 from src.repositories.event_clusters import EventClusterRepository
 from src.repositories.fragments import FragmentRepository
@@ -182,6 +183,10 @@ class EventAnalysisOutcome:
     prompt_hash: str
 
 
+class _DegenerateAnalysisAnswer(RuntimeError):
+    """Every answer of one analysis call had no readable JSON; the story stays waiting."""
+
+
 class EventAnalysisService:
     """Coordinates rich event analysis for dirty stories using ProviderCascade."""
 
@@ -197,8 +202,12 @@ class EventAnalysisService:
         uow: Any | None = None,
         max_output_tokens: int = 8_192,
         reasoning_effort: str | None = "low",
+        envelope_retries: int = 0,
+        envelope_retry_min_seconds: float = 45.0,
     ) -> None:
         self.ai = ai_cascade
+        self.envelope_retries = envelope_retries
+        self.envelope_retry_min_seconds = envelope_retry_min_seconds
         self.sampler = sampler or RepresentativeEvidenceSampler()
         self.cluster_repo = cluster_repo or EventClusterRepository()
         self.story_repo = story_repo or StoryRepository()
@@ -382,9 +391,10 @@ class EventAnalysisService:
         # 5. Call LLM
         now = dt.datetime.now(dt.timezone.utc)
         try:
-            with llm_call_context(stage="event_analysis", prompt_hash=prompt_hash, story_count=1):
+
+            async def request_analysis_answer() -> str:
                 if hasattr(self.ai, "generate_text"):
-                    raw_response = await self.ai.generate_text(
+                    return await self.ai.generate_text(
                         prompt=user_prompt,
                         system_prompt=_EVENT_ANALYSIS_SYSTEM_PROMPT,
                         temperature=0.2,
@@ -392,8 +402,8 @@ class EventAnalysisService:
                         max_tokens=self.max_output_tokens,
                         reasoning_effort=self.reasoning_effort,
                     )
-                elif hasattr(self.ai, "chat_completion"):
-                    raw_response = await self.ai.chat_completion(
+                if hasattr(self.ai, "chat_completion"):
+                    return await self.ai.chat_completion(
                         messages=[
                             {"role": "system", "content": _EVENT_ANALYSIS_SYSTEM_PROMPT},
                             {"role": "user", "content": user_prompt},
@@ -404,8 +414,20 @@ class EventAnalysisService:
                         reasoning_effort=self.reasoning_effort,
                         response_format={"type": "json_object"},
                     )
-                else:
-                    raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
+                raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
+
+            with llm_call_context(stage="event_analysis", prompt_hash=prompt_hash, story_count=1):
+                envelope = await complete_json_envelope(
+                    request_analysis_answer,
+                    ai=self.ai,
+                    stage="event_analysis",
+                    max_envelope_retries=self.envelope_retries,
+                    retry_min_seconds=self.envelope_retry_min_seconds,
+                    log_fields={"story_id": story_id, "prompt_hash": prompt_hash},
+                )
+            if envelope.degenerate:
+                raise _DegenerateAnalysisAnswer("no readable JSON after the re-asks")
+            raw_response = envelope.raw or ""
 
             # Parse JSON
             from src.utils import robust_extract_json
@@ -547,7 +569,11 @@ class EventAnalysisService:
             return EventAnalysisOutcome(
                 succeeded=False,
                 revision=None,
-                error_kind=classify_provider_failure(exc),
+                error_kind=(
+                    "degenerate_envelope"
+                    if isinstance(exc, _DegenerateAnalysisAnswer)
+                    else classify_provider_failure(exc)
+                ),
                 prompt_hash=prompt_hash,
             )
 

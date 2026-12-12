@@ -88,6 +88,8 @@ def log_authority_complete(
             "provider_failures": stats.provider_failures,
             "retry_calls": stats.retry_calls,
             "singleton_calls": stats.singleton_calls,
+            "envelope_retries": stats.envelope_retries,
+            "degenerate_envelopes": stats.degenerate_envelopes,
             "recovered_after_retry": stats.recovered_after_retry,
             "unresolved": stats.unresolved,
             "newly_exhausted": stats.newly_exhausted,

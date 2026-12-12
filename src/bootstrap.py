@@ -46,9 +46,10 @@ if TYPE_CHECKING:
 # telegram_entities delivery payloads land version 39, edition situation
 # memory lands version 40, vector retention lands version 41, and the
 # storyline chronicle lands version 42, and the live refresh slot barrier
-# lands version 43, and per-call LLM usage events land version 46.
+# lands version 43, per-call LLM usage events land version 46, and the routed
+# model of each LLM answer lands version 47.
 SCHEMA_VERSION_MINIMUM = 7
-SCHEMA_VERSION_MAXIMUM = 46
+SCHEMA_VERSION_MAXIMUM = 47
 
 
 __all__ = ["ApplicationInfrastructure", "build_infrastructure"]

@@ -135,6 +135,12 @@ settings:
   #   analysis_max_output_tokens: 8192  # request ceiling; provider env may only lower it
   #   analysis_reasoning_effort: "low"
   #   triage_max_attempts_per_assignment: 2
+  #   # A JSON answer that never arrives is a transport failure, not a Story verdict.
+  #   # 0 disables the re-ask. Re-asks start only with this much stage time left.
+  #   envelope_retries: 2
+  #   envelope_retry_min_seconds: 45
+  #   # A Story whose answers degenerate this many cycles in a row is exhausted.
+  #   degenerate_max_attempts: 6
   #   triage_singleton_recovery_enabled: true  # false: invalid Gate stories skip the single-story re-send
   #   # Pace the background Gate: a background batch starts this long after it
   #   # is queued, for the backlog chain and for new material alike. 0 keeps it

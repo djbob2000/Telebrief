@@ -573,6 +573,8 @@ async def run_legacy_coalesce_dirty_stories(
         max_output_tokens=cfg.triage_max_output_tokens,
         reasoning_effort=cfg.triage_reasoning_effort,
         conversation_timeline=timeline_settings_from_config(cfg),
+        envelope_retries=cfg.envelope_retries,
+        envelope_retry_min_seconds=float(cfg.envelope_retry_min_seconds),
     )
     analysis_service = EventAnalysisService(
         ai_cascade=ai_provider,
@@ -583,6 +585,8 @@ async def run_legacy_coalesce_dirty_stories(
         uow=runtime.uow,
         max_output_tokens=cfg.analysis_max_output_tokens,
         reasoning_effort=cfg.analysis_reasoning_effort,
+        envelope_retries=cfg.envelope_retries,
+        envelope_retry_min_seconds=float(cfg.envelope_retry_min_seconds),
     )
     brief_service = EventBriefService(
         story_repo=story_repo,

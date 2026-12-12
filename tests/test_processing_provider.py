@@ -170,6 +170,9 @@ def test_event_authority_from_runtime_uses_the_shared_processing_resolver() -> N
         triage_max_output_tokens=100,
         triage_reasoning_effort="low",
         conversation_timeline_enabled=False,
+        envelope_retries=2,
+        envelope_retry_min_seconds=45,
+        degenerate_max_attempts=6,
     )
     cluster_repository = object()
 

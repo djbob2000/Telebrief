@@ -12,8 +12,8 @@ _INSERT = """
 INSERT INTO llm_usage_events (
     created_at, stage, provider, model, origin, response_id,
     prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens,
-    cost_usd, story_count, finish_reason, elapsed_ms
-) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    cost_usd, story_count, finish_reason, elapsed_ms, routed_model
+) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 
@@ -41,6 +41,7 @@ async def insert_llm_usage_events(
                     r.story_count,
                     r.finish_reason,
                     r.elapsed_ms,
+                    r.routed_model,
                 )
                 for r in records
             ],

@@ -115,15 +115,34 @@ def _redact_url(url: str) -> str:
 
 @dataclass(frozen=True)
 class ProviderSlotFailure:
-    """Safe typed record of a single slot failure without raw error text."""
+    """Safe typed record of a single slot failure without raw error text.
+
+    The optional fields describe a degenerate answer that reached the provider: the
+    member the router picked and the token facts. They carry no answer text.
+    """
 
     slot: str
     kind: str
     exception_type: str
+    routed_model: str | None = None
+    completion_tokens: int | None = None
+    finish_reason: str | None = None
 
 
-class TokenBudgetExhaustedError(RuntimeError):
+class EnvelopeFailureFacts:
+    """Facts of a provider answer that produced no readable text, kept on the exception."""
+
+    routed_model: str | None = None
+    completion_tokens: int | None = None
+    finish_reason: str | None = None
+
+
+class TokenBudgetExhaustedError(EnvelopeFailureFacts, RuntimeError):
     """Raised when a provider exhausts its token budget without producing visible output."""
+
+
+class EmptyCompletionError(EnvelopeFailureFacts, RuntimeError):
+    """The model returned no content although it did not hit the token cap."""
 
 
 class ProviderCascadeError(RuntimeError):  # noqa: B042
@@ -208,6 +227,8 @@ def _classify_provider_failure(exc: BaseException) -> str:
         # The cascade message names only slots and exception types; the slot kinds
         # carry the real cause.
         return exc.dominant_kind()
+    if isinstance(exc, EmptyCompletionError):
+        return "empty_completion"
     text = str(exc).lower()
     # An empty account balance (HTTP 402) is checked first: its message also names
     # max_tokens, which would otherwise read as a per-request token budget.
@@ -904,7 +925,14 @@ class ProviderCascade(AIProvider):
                             )
                             sync_acceptance_metadata()
                     slot_failures.append(
-                        ProviderSlotFailure(slot=label, kind=kind, exception_type=exc_type)
+                        ProviderSlotFailure(
+                            slot=label,
+                            kind=kind,
+                            exception_type=exc_type,
+                            routed_model=getattr(provider_exc, "routed_model", None),
+                            completion_tokens=getattr(provider_exc, "completion_tokens", None),
+                            finish_reason=getattr(provider_exc, "finish_reason", None),
+                        )
                     )
                     failures.append(f"{label} ({exc_type})")
                     failure_labels.append(label)
@@ -1012,6 +1040,30 @@ class ProviderCascade(AIProvider):
         )
 
 
+def envelope_facts_of_failure(exc: BaseException) -> tuple[str | None, int | None, str | None]:
+    """Return (routed_model, completion_tokens, finish_reason) of a failed call.
+
+    A cascade keeps these facts on the failed slot record, not on itself, so the
+    newest slot that carries them wins. Returns Nones when nothing is known.
+    """
+    if isinstance(exc, ProviderCascadeError):
+        for failure in reversed(exc.slot_failures):
+            if failure.routed_model is not None or failure.finish_reason is not None:
+                return failure.routed_model, failure.completion_tokens, failure.finish_reason
+        return None, None, None
+    return (
+        getattr(exc, "routed_model", None),
+        getattr(exc, "completion_tokens", None),
+        getattr(exc, "finish_reason", None),
+    )
+
+
+def _routed_model_of(response: Any) -> str | None:
+    """Return the model the router actually answered with, or None when absent."""
+    model = getattr(response, "model", None)
+    return model if isinstance(model, str) and model else None
+
+
 def _extract_chat_completion_text(response: Any, logger: logging.Logger, provider: str) -> str:
     """Extract visible text from an OpenAI-compatible chat response."""
     if not response.choices:
@@ -1037,20 +1089,29 @@ def _extract_chat_completion_text(response: Any, logger: logging.Logger, provide
     content = choice.message.content
     text = content.strip() if content else ""
     if not text:
+        completion_tokens = usage.completion_tokens if usage else None
         if finish_reason == "length":
-            raise TokenBudgetExhaustedError(
+            budget_error = TokenBudgetExhaustedError(
                 f"{provider} returned empty content with finish_reason=length — the model "
                 f"exhausted its token budget (possibly in reasoning) without producing output. "
                 f"Consider increasing max_tokens_per_summary in config.yaml. "
                 f"(prompt_tokens={usage.prompt_tokens if usage else 'N/A'}, "
                 f"completion_tokens={usage.completion_tokens if usage else 'N/A'})"
             )
-        raise RuntimeError(
+            budget_error.routed_model = _routed_model_of(response)
+            budget_error.completion_tokens = completion_tokens
+            budget_error.finish_reason = finish_reason
+            raise budget_error
+        empty_error = EmptyCompletionError(
             f"{provider} returned empty content "
             f"(finish_reason={finish_reason}, "
             f"prompt_tokens={usage.prompt_tokens if usage else 'N/A'}, "
             f"completion_tokens={usage.completion_tokens if usage else 'N/A'})"
         )
+        empty_error.routed_model = _routed_model_of(response)
+        empty_error.completion_tokens = completion_tokens
+        empty_error.finish_reason = finish_reason
+        raise empty_error
     if finish_reason == "length":
         logger.warning(
             "%s response was truncated (finish_reason=length); returning partial content. "
@@ -1194,6 +1255,8 @@ class OpenAIProvider(AIProvider):
             effective_max_tokens,
             prompt_chars,
         )
+        # Bound by the attempt loop below; declared so the accounting reads a defined name.
+        response: Any = None
         _t0 = time.monotonic()
         try:
             async with self._semaphore:
@@ -1259,7 +1322,9 @@ class OpenAIProvider(AIProvider):
             raise
         _elapsed = time.monotonic() - _t0
 
-        result = _extract_chat_completion_text(response, self.logger, provider_label)
+        # Accounting, metadata and the call log come before the text check: an answer
+        # without text (empty content, token cap) is still a completed request that
+        # spent tokens, and its routed model is the only evidence of a degraded member.
         usage = response.usage
         finish_reason = response.choices[0].finish_reason if response.choices else None
         if not isinstance(finish_reason, str):
@@ -1275,16 +1340,21 @@ class OpenAIProvider(AIProvider):
         )
         if not isinstance(reasoning_tokens, (int, float)):
             reasoning_tokens = None
+        routed_model = _routed_model_of(response)
         usage_record = usage_record_from_response(
             response,
             provider=provider_label,
             model=model,
             elapsed_seconds=_elapsed,
             finish_reason=finish_reason,
+            routed_model=routed_model,
         )
         self.last_metadata = {
             "actual_provider": provider_label,
+            # The configured slot the call went to. The member a router pool answered
+            # with is routed_model; the two differ for openrouter/free.
             "actual_model": model,
+            "routed_model": routed_model,
             "response_id": response_id,
             "finish_reason": finish_reason,
             "prompt_tokens": getattr(usage, "prompt_tokens", None) if usage else None,
@@ -1305,13 +1375,14 @@ class OpenAIProvider(AIProvider):
         call_context = get_llm_call_context()
         if call_context is not None:
             self.logger.info(
-                "llm_call stage=%s prompt_hash=%s response_id=%s model=%s max_tokens=%s "
-                "reasoning_effort=%s story_count=%s prompt_tokens=%s completion_tokens=%s "
-                "reasoning_tokens=%s finish_reason=%s",
+                "llm_call stage=%s prompt_hash=%s response_id=%s model=%s routed_model=%s "
+                "max_tokens=%s reasoning_effort=%s story_count=%s prompt_tokens=%s "
+                "completion_tokens=%s reasoning_tokens=%s finish_reason=%s",
                 call_context.stage,
                 call_context.prompt_hash or "-",
                 getattr(response, "id", None) or "-",
                 model,
+                routed_model or "-",
                 effective_max_tokens,
                 reasoning_effort or "-",
                 call_context.story_count if call_context.story_count is not None else "-",
@@ -1324,6 +1395,7 @@ class OpenAIProvider(AIProvider):
             record_llm_usage(usage_record)
         except Exception:  # noqa: BLE001 - accounting must never fail a model call
             self.logger.warning("could not record LLM usage", exc_info=True)
+        result = _extract_chat_completion_text(response, self.logger, provider_label)
         return result
 
     async def _handle_bad_request(

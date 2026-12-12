@@ -109,6 +109,11 @@ class AuthorityBatchStats:
     provider_failures: int = 0
     # Stories left unresolved by a semantically invalid Gate answer (not a provider error).
     invalid_unresolved: int = 0
+    # Degenerate Gate answers (empty, cut off, unreadable JSON) after the batch's
+    # re-asks were spent. They defer the Stories without counting as provider failures.
+    degenerate_envelopes: int = 0
+    # Re-asks spent on degenerate answers, across the main and singleton calls.
+    envelope_retries: int = 0
     # Gate call accounting: stories sent again after an earlier failure, singleton
     # re-sends, and how those ended. Diagnostics only; no behaviour depends on them.
     retry_calls: int = 0
@@ -188,6 +193,8 @@ class EventAuthorityService:
                 max_output_tokens=cfg.triage_max_output_tokens,
                 reasoning_effort=cfg.triage_reasoning_effort,
                 conversation_timeline=timeline_settings_from_config(cfg),
+                envelope_retries=cfg.envelope_retries,
+                envelope_retry_min_seconds=float(cfg.envelope_retry_min_seconds),
             ),
             brief_service=EventBriefService(cluster_repo=cluster_repo),
         )
@@ -409,6 +416,7 @@ class EventAuthorityService:
                             decision_fence=decision_fence,
                             before_decision_persist=before_decision_persist,
                             max_input_chars=max_input_chars,
+                            remaining_seconds=remaining_provider_time,
                         ),
                         timeout=max(0.0, remaining_provider_time()),
                     )
@@ -420,6 +428,7 @@ class EventAuthorityService:
                     )
 
                 stats.triaged += len(result.results)
+                stats.envelope_retries += result.envelope_retries
                 for reason in result.invalid_reasons.values():
                     stats.invalid_reasons[reason] = stats.invalid_reasons.get(reason, 0) + 1
                 result_by_id = {gate.story_id: gate for gate in result.results}
@@ -468,6 +477,7 @@ class EventAuthorityService:
                                     SINGLETON_RECOVERY_MAX_OUTPUT_TOKENS,
                                 ),
                                 max_input_chars=max_input_chars,
+                                remaining_seconds=remaining_provider_time,
                             ),
                             timeout=max(0.0, remaining),
                         )
@@ -478,6 +488,7 @@ class EventAuthorityService:
                             batch_error_kind="timeout",
                         )
 
+                    stats.envelope_retries += singleton_result.envelope_retries
                     logger.info(
                         "authority_singleton_recovery",
                         extra=singleton_recovery_fields(
@@ -527,6 +538,8 @@ class EventAuthorityService:
                             # errors (timeout, quota, server, ...) keep stopping it.
                             if error_kind == "invalid_response":
                                 stats.invalid_unresolved += 1
+                            elif error_kind == "degenerate_envelope":
+                                stats.degenerate_envelopes += 1
                             else:
                                 stats.provider_failures += 1
                         prompt_hash = (
@@ -538,6 +551,7 @@ class EventAuthorityService:
                             max_attempts=cfg.triage_max_attempts_per_assignment,
                             base_backoff_seconds=cfg.provider_retry_backoff_seconds,
                             max_backoff_seconds=cfg.provider_retry_backoff_max_seconds,
+                            degenerate_max_attempts=cfg.degenerate_max_attempts,
                             now=now,
                         )
                         if retry_decision.exhausted:

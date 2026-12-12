@@ -14,7 +14,11 @@ from typing import Any, Literal, Mapping
 
 import psycopg
 
-from src.ai_providers import classify_provider_failure
+from src.admin_alerts import notify_admins
+from src.ai_providers import (
+    classify_provider_failure,
+    envelope_facts_of_failure,
+)
 from src.config_loader import EditionScopeConfig
 from src.domain.edition_geography import EditionGeographyContext
 from src.domain.event_clusters import StoryClusterState
@@ -58,6 +62,10 @@ from src.processing.hard_exclusion import evaluate_story_hard_exclusion
 from src.processing.operational_semantics import (
     has_unstructured_publish_service_access,
     normalize_service_state_evidence,
+)
+from src.processing.response_envelope import (
+    EnvelopeAttempt,
+    complete_json_envelope,
 )
 from src.repositories.event_clusters import EventClusterRepository
 
@@ -737,6 +745,17 @@ class StoryGateBatchResult:
     invalid_story_ids: tuple[int, ...] = ()
     # Per-story validation reason for invalid_story_ids (diagnostics only).
     invalid_reasons: dict[int, str] = field(default_factory=dict, compare=False)
+    # Re-asks spent on degenerate envelopes in this call (diagnostics only).
+    envelope_retries: int = 0
+    # Model the router answered with when every envelope degenerated (diagnostics only).
+    degenerate_routed_model: str | None = None
+
+
+def _last_routed_model(ai: Any) -> str | None:
+    """Return the member model the router answered with on the last successful call."""
+    metadata = getattr(ai, "last_metadata", None)
+    value = metadata.get("routed_model") if isinstance(metadata, dict) else None
+    return value if isinstance(value, str) else None
 
 
 DecisionFence = Callable[[psycopg.AsyncConnection, int, int], Awaitable[bool]]
@@ -761,6 +780,8 @@ class StoryTriageService:
         max_output_tokens: int = 12_288,
         reasoning_effort: str | None = "low",
         conversation_timeline: ConversationTimelineSettings | None = None,
+        envelope_retries: int = 0,
+        envelope_retry_min_seconds: float = 45.0,
     ) -> None:
         self.ai = ai_cascade
         self.cluster_repo = cluster_repo or EventClusterRepository()
@@ -770,6 +791,44 @@ class StoryTriageService:
         self.max_output_tokens = max_output_tokens
         self.reasoning_effort = reasoning_effort
         self.conversation_timeline = conversation_timeline
+        self.envelope_retries = envelope_retries
+        self.envelope_retry_min_seconds = envelope_retry_min_seconds
+
+    async def _record_envelope_attempts(
+        self,
+        attempts: list[EnvelopeAttempt],
+        *,
+        get_conn: Callable[[], Any],
+        provider_name: str,
+        model_name: str,
+        prompt_hash: str,
+        story_count: int,
+        input_chars: int,
+    ) -> None:
+        """Write one failed run row per degenerate call, so re-asks stay visible."""
+        for attempt in attempts:
+            if attempt.kind == "usable":
+                continue
+            try:
+                async with get_conn() as err_conn:
+                    await err_conn.execute(
+                        """
+                        INSERT INTO story_event_triage_runs (
+                            triage_version, provider, model, prompt_hash, story_count, input_chars, status, error_kind, routed_model, completed_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, 'failed', 'degenerate_envelope', %s, now())
+                        """,
+                        (
+                            TRIAGE_VERSION,
+                            str(provider_name),
+                            str(model_name),
+                            prompt_hash,
+                            story_count,
+                            input_chars,
+                            attempt.routed_model,
+                        ),
+                    )
+            except Exception as log_exc:
+                self.logger.warning("Failed to record degenerate triage attempt: %s", log_exc)
 
     async def triage_stories_batch(
         self,
@@ -788,6 +847,7 @@ class StoryTriageService:
         before_decision_persist: DecisionPersistHook | None = None,
         max_output_tokens: int | None = None,
         max_input_chars: int | None = None,
+        remaining_seconds: Callable[[], float] | None = None,
     ) -> StoryGateBatchResult:
         """Run batch Gate V2 classification on story clusters."""
         if not stories:
@@ -1202,45 +1262,69 @@ class StoryTriageService:
                 invalid_story_ids=tuple(s.story_id for s in uncached_stories),
             )
 
-        # 6. Call LLM
+        # 6. Call LLM. A degenerate answer (empty content, cut off at the token cap, no
+        # readable JSON) is asked again on the same slot a bounded number of times. It
+        # says nothing about the Stories, so they are deferred, never judged.
+        envelope_attempts: list[EnvelopeAttempt] = []
+
+        async def request_gate_answer() -> str:
+            if hasattr(self.ai, "generate_text"):
+                return await self.ai.generate_text(
+                    prompt=user_prompt,
+                    system_prompt=_GATE_V2_SYSTEM_PROMPT,
+                    temperature=0.0,
+                    json_mode=True,
+                    max_tokens=max_output_tokens or self.max_output_tokens,
+                    reasoning_effort=self.reasoning_effort,
+                )
+            if hasattr(self.ai, "chat_completion"):
+                return await self.ai.chat_completion(
+                    messages=[
+                        {"role": "system", "content": _GATE_V2_SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    model=self.model,
+                    temperature=0.0,
+                    max_tokens=max_output_tokens or self.max_output_tokens,
+                    reasoning_effort=self.reasoning_effort,
+                    response_format=build_gate_response_format(len(uncached_stories)),
+                )
+            raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
+
         try:
             with llm_call_context(
                 stage="event_triage",
                 prompt_hash=prompt_hash,
                 story_count=len(uncached_stories),
             ):
-                if hasattr(self.ai, "generate_text"):
-                    raw_response = await self.ai.generate_text(
-                        prompt=user_prompt,
-                        system_prompt=_GATE_V2_SYSTEM_PROMPT,
-                        temperature=0.0,
-                        json_mode=True,
-                        max_tokens=max_output_tokens or self.max_output_tokens,
-                        reasoning_effort=self.reasoning_effort,
-                    )
-                elif hasattr(self.ai, "chat_completion"):
-                    raw_response = await self.ai.chat_completion(
-                        messages=[
-                            {"role": "system", "content": _GATE_V2_SYSTEM_PROMPT},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        model=self.model,
-                        temperature=0.0,
-                        max_tokens=max_output_tokens or self.max_output_tokens,
-                        reasoning_effort=self.reasoning_effort,
-                        response_format=build_gate_response_format(len(uncached_stories)),
-                    )
-                else:
-                    raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
+                envelope = await complete_json_envelope(
+                    request_gate_answer,
+                    ai=self.ai,
+                    stage="event_triage",
+                    max_envelope_retries=self.envelope_retries,
+                    retry_min_seconds=self.envelope_retry_min_seconds,
+                    remaining_seconds=remaining_seconds,
+                    log_fields={"story_count": len(uncached_stories), "prompt_hash": prompt_hash},
+                    on_attempt=envelope_attempts.append,
+                )
         except Exception as exc:
+            await self._record_envelope_attempts(
+                envelope_attempts,
+                get_conn=_get_conn,
+                provider_name=provider_name,
+                model_name=model_name,
+                prompt_hash=prompt_hash,
+                story_count=len(uncached_stories),
+                input_chars=len(user_prompt),
+            )
             provider_kind = classify_provider_failure(exc)
             try:
                 async with _get_conn() as err_conn:
                     await err_conn.execute(
                         """
                         INSERT INTO story_event_triage_runs (
-                            triage_version, provider, model, prompt_hash, story_count, input_chars, status, error_kind, error_status, error_type, error_message, completed_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, 'failed', %s, %s, %s, %s, now())
+                            triage_version, provider, model, prompt_hash, story_count, input_chars, status, error_kind, error_status, error_type, error_message, routed_model, completed_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, 'failed', %s, %s, %s, %s, %s, now())
                         """,
                         (
                             TRIAGE_VERSION,
@@ -1251,6 +1335,7 @@ class StoryTriageService:
                             len(user_prompt),
                             provider_kind,
                             *_triage_error_detail(exc),
+                            envelope_facts_of_failure(exc)[0],
                         ),
                     )
             except Exception as log_exc:
@@ -1270,6 +1355,43 @@ class StoryTriageService:
                 invalid_story_ids=recoverable_ids,
             )
 
+        await self._record_envelope_attempts(
+            envelope_attempts,
+            get_conn=_get_conn,
+            provider_name=provider_name,
+            model_name=model_name,
+            prompt_hash=prompt_hash,
+            story_count=len(uncached_stories),
+            input_chars=len(user_prompt),
+        )
+        if envelope.degenerate:
+            last_attempt = envelope.attempts[-1] if envelope.attempts else None
+            routed = last_attempt.routed_model if last_attempt is not None else None
+            self.logger.warning(
+                "Story triage: every answer degenerated (re-asks=%d, routed_model=%s); "
+                "deferring %d stories without judging them",
+                len(envelope.attempts) - 1,
+                routed or "-",
+                len(uncached_stories),
+            )
+            notify_admins(
+                f"Gate: модель {routed or 'неизвестна'} ответила без читаемого JSON "
+                f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено.",
+                dedupe_key=f"degenerate-envelope:{routed or 'unknown'}",
+            )
+            return StoryGateBatchResult(
+                results=tuple(valid_results),
+                deferred_story_ids=tuple(s.story_id for s in uncached_stories),
+                batch_error_kind="degenerate_envelope",
+                prompt_hash=prompt_hash,
+                fence_lost_story_ids=tuple(sorted(fence_lost_ids)),
+                invalid_story_ids=(),
+                envelope_retries=len(envelope.attempts) - 1,
+                degenerate_routed_model=routed,
+            )
+        raw_response = envelope.raw or ""
+        envelope_reasks = len(envelope.attempts) - 1
+
         try:
             from src.utils import robust_extract_json
 
@@ -1285,8 +1407,8 @@ class StoryTriageService:
                     await err_conn.execute(
                         """
                         INSERT INTO story_event_triage_runs (
-                            triage_version, provider, model, prompt_hash, story_count, input_chars, output_chars, status, error_kind, error_status, error_type, error_message, completed_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'failed', 'invalid_response', %s, %s, %s, now())
+                            triage_version, provider, model, prompt_hash, story_count, input_chars, output_chars, status, error_kind, error_status, error_type, error_message, routed_model, completed_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'failed', 'invalid_response', %s, %s, %s, %s, now())
                         """,
                         (
                             TRIAGE_VERSION,
@@ -1297,6 +1419,7 @@ class StoryTriageService:
                             len(user_prompt),
                             len(raw_response),
                             *_triage_error_detail(exc),
+                            _last_routed_model(self.ai),
                         ),
                     )
             except Exception as log_exc:
@@ -1820,8 +1943,8 @@ class StoryTriageService:
                 cursor = await write_conn.execute(
                     """
                     INSERT INTO story_event_triage_runs (
-                        triage_version, provider, model, prompt_hash, story_count, input_chars, output_chars, status, error_kind, completed_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                        triage_version, provider, model, prompt_hash, story_count, input_chars, output_chars, status, error_kind, routed_model, completed_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                     RETURNING id
                     """,
                     (
@@ -1834,6 +1957,7 @@ class StoryTriageService:
                         len(raw_response),
                         run_status,
                         run_error_kind,
+                        _last_routed_model(self.ai),
                     ),
                 )
                 run_row = await cursor.fetchone()
@@ -1873,8 +1997,8 @@ class StoryTriageService:
                     await err_conn.execute(
                         """
                         INSERT INTO story_event_triage_runs (
-                            triage_version, provider, model, prompt_hash, story_count, input_chars, status, error_kind, error_status, error_type, error_message, completed_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, 'failed', %s, %s, %s, %s, now())
+                            triage_version, provider, model, prompt_hash, story_count, input_chars, status, error_kind, error_status, error_type, error_message, routed_model, completed_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, 'failed', %s, %s, %s, %s, %s, now())
                         """,
                         (
                             TRIAGE_VERSION,
@@ -1885,6 +2009,7 @@ class StoryTriageService:
                             len(user_prompt),
                             type(exc).__name__,
                             *_triage_error_detail(exc),
+                            envelope_facts_of_failure(exc)[0],
                         ),
                     )
             except Exception as log_exc:
@@ -1926,6 +2051,7 @@ class StoryTriageService:
             invalid_reasons={
                 sid: invalid_reasons[sid] for sid in invalid_story_ids if sid in invalid_reasons
             },
+            envelope_retries=envelope_reasks,
         )
 
     async def _load_timeline(
