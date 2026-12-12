@@ -5,7 +5,7 @@
 
 # Linting, formatting and type checking
 ruff==0.17.4
-mypy==2.4.1
+pyrefly==1.5.3
 pytest>=8.3,<10
 pytest-asyncio>=1.0,<2
 

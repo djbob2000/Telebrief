@@ -38,7 +38,8 @@ jobs:
         pip install pre-commit
 
     - name: Run pre-commit hooks
-      run: pre-commit run --all-files --show-diff-on-failure
+      # Pyrefly needs the project's dependencies; the verify job runs it.
+      run: SKIP=pyrefly pre-commit run --all-files --show-diff-on-failure
 
   verify:
     name: Verify Python, Database, and Tests
@@ -97,13 +98,13 @@ jobs:
       run: |
         python --version
         ruff --version
-        mypy --version
+        pyrefly --version
 
     - name: Run static checks
       run: |
         ruff check src/
         ruff format --check src/
-        mypy src/
+        pyrefly check
 
     - name: Run test suite
       run: python -m pytest tests/ -q

@@ -589,7 +589,7 @@ This project uses [uv](https://docs.astral.sh/uv/) for package management.
 uv sync --extra dev
 
 # Type checking
-uv run mypy src/
+uv run pyrefly check
 
 # Linting
 uv run ruff check src/

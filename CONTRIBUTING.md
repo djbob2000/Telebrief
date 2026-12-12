@@ -46,7 +46,7 @@ Run the full verification suite before pushing — CI runs the same checks:
 uv run pytest tests/ -v
 
 # Type checking
-uv run mypy src/
+uv run pyrefly check
 
 # Linting and formatting
 uv run ruff check src/ tests/
@@ -64,7 +64,7 @@ Or use the Makefile shortcuts: `make test`, `make lint`, `make format`, `make ch
 ## Code Style
 
 - **Ruff** for code formatting (line length 100) and linting (`ruff format`, `ruff check`)
-- **mypy** for type checking — new code should be fully typed
+- **Pyrefly** for type checking — new code should be fully typed; errors in `pyrefly-baseline.json` predate the switch and are not a pattern to copy
 
 ## Commit Messages
 
@@ -82,7 +82,7 @@ Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
 
 1. **Fork** the repository and create a branch from `main`
 2. **Make your changes** — keep PRs focused on a single concern
-3. **Run the full check suite** (`make check` or tests + mypy + ruff) locally
+3. **Run the full check suite** (`make check` or tests + pyrefly + ruff) locally
 4. **Open a PR** against `main` with a clear description of what and why
 5. CI must pass before review; a maintainer will review and merge
 

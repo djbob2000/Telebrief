@@ -1,0 +1,487 @@
+{
+  "errors": [
+    {
+      "column": 49,
+      "path": "src/ai_providers.py",
+      "name": "unbound-name",
+      "concise_description": "`slot_timeout` is uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 38,
+      "path": "src/ai_providers.py",
+      "name": "unbound-name",
+      "concise_description": "`response` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 48,
+      "path": "src/ai_providers.py",
+      "name": "unbound-name",
+      "concise_description": "`response` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "src/collector.py",
+      "name": "not-async",
+      "concise_description": "Type `None` is not awaitable",
+      "severity": "error"
+    },
+    {
+      "column": 17,
+      "path": "src/collector.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Channel | Chat | Community | User | list[Entity]` is not assignable to parameter `entity` with type `Channel | ChannelFull | Chat | telethon.tl.types.ChatFull | telethon.tl.types.messages.ChatFull | Community | CommunityFull | InputPeerChannel | InputPeerChannelFromMessage | InputPeerChat | InputPeerEmpty | InputPeerSelf | InputPeerUser | InputPeerUserFromMessage | PeerChannel | PeerChat | PeerUser | User | UserFull | int | str` in function `telethon.client.messages.MessageMethods.iter_messages`",
+      "severity": "error"
+    },
+    {
+      "column": 24,
+      "path": "src/collector.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `list` has no attribute `messages`",
+      "severity": "error"
+    },
+    {
+      "column": 24,
+      "path": "src/collector.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `TotalList` has no attribute `media`",
+      "severity": "error"
+    },
+    {
+      "column": 64,
+      "path": "src/collector.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `MessageMediaContact | MessageMediaDice | MessageMediaDocument | MessageMediaEmpty | MessageMediaGame | MessageMediaGeo | MessageMediaGeoLive | MessageMediaGiveaway | MessageMediaGiveawayResults | MessageMediaInvoice | MessageMediaPaidMedia | MessageMediaPhoto | MessageMediaPoll | MessageMediaStory | MessageMediaToDo | MessageMediaUnsupported | MessageMediaVenue | MessageMediaVideoStream | MessageMediaWebPage | Unknown` is not assignable to parameter `message` with type `Message | str` in function `telethon.client.downloads.DownloadMethods.download_media`",
+      "severity": "error"
+    },
+    {
+      "column": 80,
+      "path": "src/collector.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `type[bytes]` is not assignable to parameter `file` with type `BinaryIO | Document | DocumentEmpty | InputDocument | InputDocumentEmpty | InputDocumentFileLocation | InputEncryptedFileLocation | InputFile | InputFileBig | InputFileLocation | InputFileStoryDocument | InputGroupCallStream | InputMediaContact | InputMediaDice | InputMediaDocument | InputMediaDocumentExternal | InputMediaEmpty | InputMediaGame | InputMediaGeoLive | InputMediaGeoPoint | InputMediaInvoice | InputMediaPaidMedia | InputMediaPhoto | InputMediaPhotoExternal | InputMediaPoll | InputMediaStakeDice | InputMediaStory | InputMediaTodo | InputMediaUploadedDocument | InputMediaUploadedPhoto | InputMediaVenue | InputMediaWebPage | InputPeerPhotoFileLocation | InputPhoto | InputPhotoEmpty | InputPhotoFileLocation | InputPhotoLegacyFileLocation | InputSecureFileLocation | InputStickerSetThumb | InputTakeoutFileLocation | MessageMediaContact | MessageMediaDice | MessageMediaDocument | MessageMediaEmpty | MessageMediaGame | MessageMediaGeo | MessageMediaGeoLive | MessageMediaGiveaway | MessageMediaGiveawayResults | MessageMediaInvoice | MessageMediaPaidMedia | MessageMediaPhoto | MessageMediaPoll | MessageMediaStory | MessageMediaToDo | MessageMediaUnsupported | MessageMediaVenue | MessageMediaVideoStream | MessageMediaWebPage | Photo | PhotoEmpty | bytes | str` in function `telethon.client.downloads.DownloadMethods.download_media`",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "src/collector.py",
+      "name": "not-async",
+      "concise_description": "Type `TelegramClient` is not awaitable",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "src/collector.py",
+      "name": "not-async",
+      "concise_description": "Type `None` is not awaitable",
+      "severity": "error"
+    },
+    {
+      "column": 35,
+      "path": "src/db/migrations.py",
+      "name": "no-matching-overload",
+      "concise_description": "No matching overload found for function `psycopg.connection_async.AsyncConnection.execute` called with arguments: (str)",
+      "severity": "error"
+    },
+    {
+      "column": 27,
+      "path": "src/db/migrations.py",
+      "name": "no-matching-overload",
+      "concise_description": "No matching overload found for function `psycopg.connection_async.AsyncConnection.execute` called with arguments: (str)",
+      "severity": "error"
+    },
+    {
+      "column": 47,
+      "path": "src/formatter.py",
+      "name": "bad-assignment",
+      "concise_description": "`list[dict[str, list[dict[str, list[object] | str]]]]` is not assignable to dict value type `int | str`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/event_authority.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/event_enrichment.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/event_processing.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/facebook.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/ingestion.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[JobContext, timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[JobContext, timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/maintenance.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 1,
+      "path": "src/jobs/schedules.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], [timestamp: int]]` is not assignable to parameter with type `Task[[timestamp: int], Coroutine[Unknown, Unknown, None], Concatenate[int, Unknown]]`",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "src/providers/telegram.py",
+      "name": "not-async",
+      "concise_description": "Type `None` is not awaitable",
+      "severity": "error"
+    },
+    {
+      "column": 39,
+      "path": "src/providers/telegram.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `list` has no attribute `messages`",
+      "severity": "error"
+    },
+    {
+      "column": 45,
+      "path": "src/providers/telegram.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `list` has no attribute `messages`",
+      "severity": "error"
+    },
+    {
+      "column": 47,
+      "path": "src/publication/article_editor.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `dict[dict[str, Any] | Any | None, dict[str, Any] | Any]` is not assignable to parameter `previous_attempt_feedback` with type `Mapping[str, Mapping[str, Any]] | None` in function `ArticleEditor._build_user_prompt`",
+      "severity": "error"
+    },
+    {
+      "column": 17,
+      "path": "src/publication/article_planner.py",
+      "name": "unbound-name",
+      "concise_description": "`brief` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 44,
+      "path": "src/publication/article_writer_context.py",
+      "name": "unbound-name",
+      "concise_description": "`fact_text` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 12,
+      "path": "src/publication/article_writer_context.py",
+      "name": "unbound-name",
+      "concise_description": "`source_text` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 22,
+      "path": "src/publication/digest_coverage.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Literal['DASHBOARD_AND_DRILLDOWN', 'DASHBOARD_ONLY', 'DETAIL_ONLY'] | Any` is not assignable to parameter `mode` with type `DigestPresentationMode` in function `DigestStoryCoverageTrace.__init__`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/digest_editor.py",
+      "name": "unbound-name",
+      "concise_description": "`validate_digest_block_replacement` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 79,
+      "path": "src/publication/digest_narrative.py",
+      "name": "unbound-name",
+      "concise_description": "`bid` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 27,
+      "path": "src/publication/digest_reporting_context.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `NoneType` has no attribute `resolve`",
+      "severity": "error"
+    },
+    {
+      "column": 31,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`PublicationGenerationError` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 35,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`PublicationGenerationError` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 35,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`PublicationGenerationError` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 27,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`PublicationGenerationError` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 23,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`title` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 22,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`lead` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 22,
+      "path": "src/publication/generation.py",
+      "name": "unbound-name",
+      "concise_description": "`body` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 17,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 17,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 37,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 36,
+      "path": "src/publication/readiness_repository.py",
+      "name": "no-matching-overload",
+      "concise_description": "No matching overload found for function `psycopg.connection_async.AsyncConnection.execute` called with arguments: (str)",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/publication/readiness_repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 41,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 17,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 37,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 37,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 37,
+      "path": "src/publication/repository.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/selection.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `FailOpenSelectionModel` has no attribute `scope_contract`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/selection.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `SelectionModel` has no attribute `scope_contract`",
+      "severity": "error"
+    },
+    {
+      "column": 21,
+      "path": "src/publication/selection.py",
+      "name": "missing-attribute",
+      "concise_description": "Object of class `SelectionModel` has no attribute `scope_contract`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_authority.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_authority.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_clusters.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_processing_claims.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_retries.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_retries.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 13,
+      "path": "src/repositories/event_retries.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 45,
+      "path": "src/retention.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    },
+    {
+      "column": 49,
+      "path": "src/retention.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `query` with type `LiteralString | Composed | SQL | bytes` in function `psycopg.connection_async.AsyncConnection.execute`",
+      "severity": "error"
+    }
+  ]
+}

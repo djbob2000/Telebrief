@@ -1191,7 +1191,7 @@ flat inventory / ads    → loses editorial hierarchy
 
 # 12. Code Style and Engineering Rules
 
-Follow repository Ruff/MyPy/pre-commit configuration rather than assumptions from older documentation.
+Follow repository Ruff/Pyrefly/pre-commit configuration rather than assumptions from older documentation.
 
 Typical quality commands:
 
@@ -1199,7 +1199,7 @@ Typical quality commands:
 make lint
 ruff check src tests
 ruff format --check src tests
-mypy src
+pyrefly check
 pre-commit run --all-files
 ```
 

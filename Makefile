@@ -6,7 +6,7 @@ help:
 	@echo "Available commands:"
 	@echo "  make install      - Install production dependencies"
 	@echo "  make install-dev  - Install development dependencies"
-	@echo "  make lint         - Run Ruff and MyPy checks"
+	@echo "  make lint         - Run Ruff and Pyrefly checks"
 	@echo "  make format       - Format code with Ruff"
 	@echo "  make clean        - Remove build artifacts"
 	@echo "  make run          - Run the application"
@@ -24,8 +24,8 @@ lint:
 	ruff check src
 	@echo "\nRunning Ruff format check..."
 	ruff format --check src
-	@echo "\nRunning MyPy..."
-	mypy src
+	@echo "\nRunning Pyrefly..."
+	pyrefly check
 
 format:
 	ruff format src
@@ -33,7 +33,6 @@ format:
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-	find . -type d -name .mypy_cache -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name htmlcov -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name '*.pyc' -delete
 	find . -type f -name '*.pyo' -delete

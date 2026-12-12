@@ -10,6 +10,7 @@ repos:
       - id: trailing-whitespace
         exclude: ^(.*\.md|.*\.txt)$
       - id: end-of-file-fixer
+        exclude: ^pyrefly-baseline\.json$  # pyrefly --update-baseline writes no final newline
       - id: check-yaml
       - id: check-added-large-files
         args: ['--maxkb=1000']
@@ -29,22 +30,23 @@ repos:
         files: ^src/
 
   # Type checking
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+  # Pyrefly reads [tool.pyrefly] in pyproject.toml and the project's .venv, so it
+  # sees the installed libraries. Errors listed in pyrefly-baseline.json pass.
+  - repo: local
     hooks:
-      - id: mypy
-        additional_dependencies:
-          - types-PyYAML
-          - types-python-dateutil
-        args: ['--ignore-missing-imports', '--no-warn-return-any']
-        files: ^src/
+      - id: pyrefly
+        name: pyrefly
+        entry: pyrefly check --python-interpreter-path .venv/bin/python
+        language: python
+        additional_dependencies: ['pyrefly==1.5.3']
+        pass_filenames: false
+        files: ^(src/.*\.py|pyproject\.toml|pyrefly-baseline\.json)$
 
 # Exclude patterns
 exclude: |
   (?x)^(
       sessions/.*|
       logs/.*|
-      \.mypy_cache/.*|
       \.venv/.*|
       venv/.*|
       dist/.*|
