@@ -220,6 +220,8 @@
 <li><a href="#adr-0009">ADR-0009: Повтор материала</a></li>
 <li><a href="#adr-0010">ADR-0010: Размер пачки Gate</a></li>
 <li><a href="#adr-0011">ADR-0011: Откат восстановления Gate</a></li>
+<li><a href="#adr-0012">ADR-0012: Сбор круглосуточно, Gate раз в час</a></li>
+<li><a href="#adr-0014">ADR-0014: Фон на TokenHarbor, выпуск на платном OpenRouter</a></li>
 </ul>
 </div>
         </nav>
@@ -336,9 +338,9 @@
 <tbody>
 <tr>
 <td><strong>①</strong></td>
-<td>Управление выпусками → Сбор</td>
+<td>Расписание → Сбор</td>
 <td>Внутри сервера, через очередь задач</td>
-<td>За полчаса до выпуска запустить опрос всех источников издания</td>
+<td>Опросить источники, которым пора читаться; за полчаса до выпуска — все источники издания</td>
 </tr>
 <tr>
 <td><strong>②</strong></td>
@@ -430,7 +432,7 @@
 </tr>
 <tr>
 <td><strong>⏱️ Управление выпусками</strong></td>
-<td>Следит за расписанием: за полчаса до выпуска создаёт заявку и запускает сбор, проверяет, всё ли собрано и обработано, и в нужный момент передаёт заявку в редакцию. Ручная команда владельца создаёт такую же заявку.</td>
+<td>Следит за расписанием: за полчаса до выпуска создаёт заявку и принудительно опрашивает источники, проверяет, всё ли собрано и обработано, и в нужный момент передаёт заявку в редакцию. Ручная команда владельца создаёт такую же заявку.</td>
 </tr>
 <tr>
 <td><strong>📥 Сбор</strong></td>
@@ -524,7 +526,7 @@
 <h2>Ключевые ограничения</h2>
 <ul>
 <li><strong>Только Telegram.</strong> Сборщик Facebook есть, но выключен. RSS-ленты и сайты в коде не подключены, хотя редакционный договор их упоминает (<a href="#l3-ingestion-detail">Сбор и обработка, Уровень 3</a>).</li>
-<li><strong>Сбор только перед выпуском.</strong> Постоянный опрос источников выключен: сообщения забираются за полчаса до каждого выпуска и по ручной команде. Между выпусками система новых сообщений не видит (<a href="#l2-ingestion">Сценарий 1</a>).</li>
+<li><strong>Фоновый фильтр разбирает очередь постепенно.</strong> Сбор идёт круглосуточно, а фильтр после каждой пачки ждёт и только потом берёт следующую. При всплеске сообщений хвост доходит до выпуска (<a href="#adr-0012">ADR-0012</a>).</li>
 <li><strong>Один сломанный источник отменяет выпуск.</strong> Если хотя бы один источник требует повторного входа, закрыт или удалён, заявка на выпуск завершается ошибкой, а не публикуется без него (<a href="#l3-risks">риски</a>).</li>
 <li><strong>На подготовку есть два часа.</strong> Если сбор и обработка не завершились через 2 часа после времени выпуска, выпуск отменяется (<a href="#l2-digest">Сценарий 2</a>).</li>
 <li><strong>Дайджест — один пост Telegram.</strong> Длина ограничена размером одного сообщения Telegram. При большом потоке новостей второстепенное не попадает в пост, но остаётся в базе (<a href="#l2-digest">Сценарий 2</a>).</li>
@@ -837,15 +839,15 @@
 <div class="eyebrow">Уровень 2 · Взаимодействие компонентов</div>
 <h1>Общая карта процессов</h1>
 <blockquote class="tldr">
-<p><strong>Коротко.</strong> Каждый выпуск проходит три фазы. <em>Сбор</em>: за полчаса до выпуска система забирает свежие сообщения. <em>Понимание</em>: сообщения превращаются в сюжеты, фильтр решает, что касается города, модель выписывает факты. <em>Выпуск</em>: по замороженному снимку сюжетов модель пишет текст, проверка сверяет его с источниками, и только проверенный текст уходит в канал. Ниже — фазы, упрощённая диаграмма и шаги со ссылками на сценарии.</p>
+<p><strong>Коротко.</strong> Каждый выпуск проходит три фазы. <em>Сбор</em>: источники опрашиваются круглосуточно, а за полчаса до выпуска заявка принудительно опрашивает все источники. <em>Понимание</em>: сообщения превращаются в сюжеты, фильтр решает, что касается города, модель выписывает факты. <em>Выпуск</em>: по замороженному снимку сюжетов модель пишет текст, проверка сверяет его с источниками, и только проверенный текст уходит в канал. Ниже — фазы, упрощённая диаграмма и шаги со ссылками на сценарии.</p>
 </blockquote>
 <h3>1. Фазы</h3>
 <pre class="mermaid">
 flowchart TD
     subgraph P1 [&quot; Фаза 1 · Сбор &quot;]
         direction TB
-        P1_INTENT[&quot;① За 30 минут до выпуска создаётся заявка и запускается опрос источников&quot;]
-        P1_SCAN[&quot;② Сборщик забирает новые и изменённые сообщения&quot;]
+        P1_INTENT[&quot;① За 30 минут до выпуска создаётся заявка и принудительно опрашиваются источники&quot;]
+        P1_SCAN[&quot;② Сборщик забирает новые и изменённые сообщения по расписанию и перед выпуском&quot;]
         P1_INTENT --&gt; P1_SCAN
     end
 
@@ -871,7 +873,7 @@ flowchart TD
     P2 ==&gt;|&quot;Сюжеты готовы&quot;| P3
     P3 -.-&gt;|&quot;⑪ Сбой — уведомление владельцу&quot;| OWNER[&quot;👤 Владелец&quot;]
 </pre>
-<p>Фаза 2 работает и вне выпусков: фильтр и разбор догоняют новые сюжеты в фоне. Поэтому к моменту выпуска большая часть сюжетов уже разобрана.</p>
+<p>Фазы 1 и 2 работают и вне выпусков: источники читаются круглосуточно, а фильтр и разбор догоняют новые сюжеты в фоне. Поэтому к моменту выпуска большая часть сюжетов уже разобрана (<a href="#adr-0012">ADR-0012</a>).</p>
 <h3>2. Упрощённая диаграмма взаимодействия</h3>
 <p>Сервер показан тремя ролями. Полная диаграмма со всеми задачами очереди и записями в базу — на Уровне 3: <a href="#l3-end-to-end">сквозная диаграмма</a>.</p>
 <pre class="mermaid">
@@ -885,7 +887,7 @@ sequenceDiagram
 
     rect rgba(30, 90, 168, 0.08)
     Note over TG,Know: Фаза 1 · Сбор
-    Sched-&gt;&gt;Know: ① Заявка на выпуск, опросить источники
+    Sched-&gt;&gt;Know: ① Заявка на выпуск, принудительно опросить источники
     Know-&gt;&gt;TG: ② Новые и изменённые сообщения
     TG--&gt;&gt;Know: Сообщения
     end
@@ -926,7 +928,7 @@ sequenceDiagram
 <tr>
 <td>①</td>
 <td>Управление выпусками → Сбор</td>
-<td>За полчаса до выпуска создаётся заявка и запускается опрос всех источников издания.</td>
+<td>За полчаса до выпуска создаётся заявка и принудительно опрашиваются все источники издания; по расписанию они читаются круглосуточно.</td>
 <td><a href="#l2-ingestion">Сценарий 1</a></td>
 </tr>
 <tr>
@@ -1027,7 +1029,7 @@ sequenceDiagram
 <section id="l2-ingestion" data-level="L2">
 <div class="eyebrow">Уровень 2 · Сценарий 1</div>
 <h2>От сообщения к сюжету</h2>
-<p>Сценарий описывает путь сообщения от публикации в городском чате до сюжета, которым может пользоваться редакция. Запускает его управление выпусками за 30 минут до каждого выпуска или владелец ручной командой. Дальше обработка идёт сама, цепочкой фоновых задач.</p>
+<p>Сценарий описывает путь сообщения от публикации в городском чате до сюжета, которым может пользоваться редакция. Запускает его расписание: каждый источник читается не чаще раза в 45 минут. За 30 минут до выпуска все источники опрашиваются принудительно, и владелец может запустить скан ручной командой. Дальше обработка идёт сама, цепочкой фоновых задач.</p>
 <ul>
 <li><strong>Участники:</strong> источники в Telegram, сбор, обработка знаний, модели ИИ, управление выпусками.</li>
 <li><strong>Результат:</strong> сообщения сохранены вместе с историей правок и разложены по сюжетам; у каждого сюжета есть решение фильтра и короткая выжимка, у важных — подробный разбор с фактами.</li>
@@ -1039,7 +1041,7 @@ sequenceDiagram
     participant Col as 📥 Сбор
     participant Proc as 🧠 Обработка знаний
     participant AI as ✨ Модели ИИ
-    Sched-&gt;&gt;Col: Опросить все источники издания
+    Sched-&gt;&gt;Col: Опросить источники, которым пора читаться, и все перед выпуском
     Col-&gt;&gt;TG: Сообщения за последние сутки
     TG--&gt;&gt;Col: Сообщения
     Col-&gt;&gt;Col: Сохраняет новые сообщения и новые версии правок
@@ -1064,11 +1066,12 @@ sequenceDiagram
 </pre>
 <h3>Как это работает</h3>
 <ul>
-<li><strong>Сбор идёт перед выпуском, а не постоянно.</strong> Опрос источников по собственному расписанию в коде есть, но выключен настройкой. Источники опрашиваются за полчаса до каждого выпуска и по ручной команде владельца.</li>
+<li><strong>Сбор идёт круглосуточно.</strong> Раз в минуту диспетчер проверяет, каким источникам пора читаться, и ставит скан; один источник читается не чаще раза в 45 минут. За полчаса до выпуска все источники опрашиваются принудительно, и владелец может запустить скан ручной командой (<a href="#adr-0012">ADR-0012</a>).</li>
 <li><strong>Повторное чтение безопасно.</strong> Сборщик каждый раз перечитывает последние сутки целиком: так он замечает правки старых сообщений. Сообщение с тем же текстом второй раз не сохраняется, отредактированное получает новую версию. Если за время простоя сообщений накопилось больше, сборщик догружает пропуск с прошлой отметки.</li>
 <li><strong>Обработка ставится в очередь вместе с сообщениями.</strong> Задача обработки записывается в ту же транзакцию, что и сами сообщения. Ситуация «сообщение сохранено, а обработать забыли» невозможна — иначе выпуск ждал бы его вечно. Дополнительно каждые 10 минут фоновая проверка подбирает незавершённые версии.</li>
 <li><strong>Короткие реплики не теряются.</strong> На этапе фрагментов отбрасываются только пустые благодарности и подобный шум. Короткое «на Горе нет света» доходит до фильтра.</li>
 <li><strong>Сюжеты собираются без языковой модели.</strong> Фрагмент присоединяется к сюжету, если его смысловой отпечаток достаточно близок к одному из сюжетов последних трёх суток; иначе открывается новый сюжет. У короткой реплики вроде «Колония нету» отпечаток почти целиком описывает разговорный тон, поэтому её присоединяют только по ответу на сообщение, по почти дословному совпадению или к сюжету с соседним сообщением того же чата (<a href="#adr-0001">ADR-0001</a>).</li>
+<li><strong>Фильтр разбирает очередь ровно.</strong> После пачки сюжетов следующая идёт не сразу, а через час: так очередь разбирается до 10 сюжетов в час, а пачка по новой работе встаёт в ту же очередь. Пачка перед снимком паузы не ждёт (<a href="#adr-0012">ADR-0012</a>).</li>
 <li><strong>Фильтр читает чат как разговор.</strong> Вместе с сюжетами модель получает хронологию чата: из неё видно, о какой услуге говорит «Колония нету». Хронология — контекст, а не источник фактов: место, число или цитата, взятые только из соседней реплики, в выпуск не попадут.</li>
 <li><strong>Географию решает фильтр, а не автор.</strong> То, что сообщение пришло из городского чата, не доказывает, что событие городское. Общие областные сводки и сообщения о «Бердянском направлении» фронта отсекаются, если в них нет прямого последствия для города.</li>
 <li><strong>Решения привязаны к версии логики.</strong> Когда меняются правила фильтра или разбора, уже сохранённые решения остаются со старой версией. Для честного сравнения «до и после» сюжеты нужно переобработать (<a href="#l3-ingestion-detail">Уровень 3</a>).</li>
@@ -1611,7 +1614,7 @@ sequenceDiagram
 <tr>
 <td><code>dispatch_due_sources</code></td>
 <td>каждую минуту</td>
-<td>Плановый опрос источников; выходит сразу, пока <code>periodic_ingestion_enabled: false</code></td>
+<td>Плановый опрос источников; включён, интервал — <code>collection.telegram_interval_minutes = 45</code></td>
 </tr>
 <tr>
 <td><code>requeue_unfinished_revisions</code></td>
@@ -1631,7 +1634,7 @@ sequenceDiagram
 <tr>
 <td><code>periodic_background_authority_dispatch</code></td>
 <td>в 0 минут каждого 5-го часа</td>
-<td>Фоновый Gate для накопившихся сюжетов</td>
+<td>Фоновый Gate для накопившихся сюжетов; следующая пачка — через <code>triage_interval_seconds = 3600</code></td>
 </tr>
 <tr>
 <td><code>publication-failure-notification-redrive</code></td>
@@ -1728,10 +1731,10 @@ sequenceDiagram
 </pre>
 <h3>Trigger (Триггер)</h3>
 <ul>
-<li><strong>Сбор:</strong> <code>scan_source(source_id, trigger)</code> в очереди <code>collection</code>. Перед выпуском — от <code>PublicationOrchestrator</code> с триггером <code>PRE_PUBLISH</code> и приоритетом <code>PRE_PUBLISH_PRIORITY = 100</code>. Плановый опрос <code>dispatch_due_sources</code> (интервал по умолчанию <code>DEFAULT_INTERVAL_MINUTES = 45</code> или <code>daily_times</code> источника) работает, только если <code>settings.periodic_ingestion_enabled: true</code>; в <code>config.yaml</code> стоит <code>false</code>.</li>
+<li><strong>Сбор:</strong> <code>scan_source(source_id, trigger)</code> в очереди <code>collection</code>. Перед выпуском — от <code>PublicationOrchestrator</code> с триггером <code>PRE_PUBLISH</code> и приоритетом <code>PRE_PUBLISH_PRIORITY = 100</code>. Плановый опрос <code>dispatch_due_sources</code> (интервал по умолчанию <code>DEFAULT_INTERVAL_MINUTES = 45</code> или <code>daily_times</code> источника) работает, когда <code>settings.periodic_ingestion_enabled: true</code>; в <code>config.yaml</code> сбор включён, интервал — <code>collection.telegram_interval_minutes = 45</code>.</li>
 <li><strong>Обработка:</strong> <code>process_event_revisions(revision_ids)</code> ставит <code>IngestionService</code> в той же транзакции, что и ревизии, пачками по <code>revision_processing_batch_size = 50</code>. Страховка — <code>requeue_unfinished_revisions</code> каждые 10 минут: ревизии старше <code>RECOVERY_RETRY_AFTER_SECONDS = 600</code>, до <code>RECOVERY_MAX_REVISIONS_PER_SWEEP = 500</code> за проход. Берётся самый свежий хвост, но в очередь он ставится от старых к новым и вместе с незавершёнными родительскими сообщениями цепочек ответов — чтобы короткий ответ при кластеризации нашёл сюжет родителя.</li>
 <li><strong>Gate перед выпуском:</strong> заявка, у которой есть сюжеты без актуального решения, ставит <code>process_publication_authority_gap(intent_id)</code> с приоритетом <code>PUBLICATION_AUTHORITY_PRIORITY = 100</code>; он раскладывает работу на <code>process_publication_authority_batch</code> в очереди <code>authority</code>.</li>
-<li><strong>Gate в фоне:</strong> <code>periodic_background_authority_dispatch</code> (cron <code>0 */5 * * *</code>) → <code>dispatch_background_authority</code> → <code>process_background_authority_batch</code> с приоритетом <code>-10</code>. Требует <code>event_pipeline.background_authority_enabled: true</code>.</li>
+<li><strong>Gate в фоне:</strong> <code>periodic_background_authority_dispatch</code> (cron <code>0 */5 * * *</code>) → <code>dispatch_background_authority</code> → <code>process_background_authority_batch</code> с приоритетом <code>-10</code>. Требует <code>event_pipeline.background_authority_enabled: true</code>. Цепочка идёт с паузой: после пачки с прогрессом следующая ставится на <code>event_pipeline.triage_interval_seconds = 3600</code>, поэтому фоновая цепочка разбирает до 10 сюжетов в час, а не залпом (<a href="#adr-0012">ADR-0012</a>). Пачка по новой работе ставится через тот же замок и тоже ждёт паузы, поэтому залпа нет. Шард один (<code>authority_shard_count = 1</code>), вызовы идут по одному. Ожидающая пачка одна на шард: замок <code>authority-background-queue</code> не даёт открыть вторую цепочку. Повтор (<code>defer_background_authority_retry</code>) держит свой замок: пока он ждёт, цепочек может быть две.</li>
 <li><strong>Rich Analysis:</strong> <code>periodic_event_enrichment_dispatch</code> каждые 5 минут ставит <code>process_event_enrichment(story_id, assignment_id)</code> для сюжетов с <code>retention = KEEP</code>, <code>enrichment = ANALYZE</code>, <code>scope_class ∈ {LOCAL, DIRECT_IMPACT}</code> и непросроченным повтором, не больше <code>rich_analysis_max_calls_per_cycle = 40</code> за цикл.</li>
 </ul>
 <h3>Input (Входные данные и контракты)</h3>
@@ -1828,8 +1831,13 @@ erDiagram
 </tr>
 <tr>
 <td>Шарды фонового Gate</td>
-<td>2</td>
+<td>1</td>
 <td><code>event_pipeline.authority_shard_count</code></td>
+</tr>
+<tr>
+<td>Пауза фонового Gate</td>
+<td>3600 с, <code>0</code> — без паузы</td>
+<td><code>event_pipeline.triage_interval_seconds</code></td>
 </tr>
 <tr>
 <td>Ответ Gate</td>
@@ -2531,7 +2539,7 @@ sequenceDiagram
 <ul>
 <li><strong>Сюжеты недели</strong> (<code>load_chronicle_stories</code>): сюжеты с текущей ревизией и опорами <code>PUBLISH</code>, до 6 сообщений на сюжет (<code>MAX_REPORTS_PER_STORY</code>), тема по <code>story_theme</code> (семейства сервисов → темы <code>THEME_LABELS</code>).</li>
 <li><strong>Текущие линии темы</strong> за <code>RUNNING_STORYLINE_DAYS = 35</code> дней, не больше <code>MAX_RUNNING_STORYLINES = 60</code> — чтобы новая неделя продолжала линию, а не открывала новую.</li>
-<li><strong>Модель:</strong> <code>OPENROUTER_PROCESSING_MODEL</code> (та же, что у Gate), таймаут запроса <code>CHRONICLE_REQUEST_TIMEOUT_SECONDS = 900</code>, ответ до <code>MODEL_MAX_TOKENS = 32 000</code>.</li>
+<li><strong>Модель:</strong> провайдер обработки (<code>TOKENHARBOR_PROCESSING_MODEL</code> при заданном фоновом шлюзе, иначе <code>OPENROUTER_PROCESSING_MODEL</code>; та же, что у Gate), таймаут запроса <code>CHRONICLE_REQUEST_TIMEOUT_SECONDS = 900</code>, ответ до <code>MODEL_MAX_TOKENS = 32 000</code>.</li>
 </ul>
 <h3>Processing (что не видно на диаграмме)</h3>
 <ul>
@@ -2894,7 +2902,7 @@ erDiagram
 <h2>Репозитории и стек</h2>
 <p>Компоненты простыми словами — в <a href="#l1-components">Основных компонентах</a>; соответствие названий документа и кода — в <a href="#l1-names">глоссарии</a>.</p>
 <blockquote class="tldr">
-<p><strong>TL;DR для разработчика.</strong> Один Python-репозиторий <code>Telebrief</code> (Python 3.14, async), один образ Docker на пять процессов Compose, PostgreSQL 19 с pgvector как единственное хранилище и очередь задач (Procrastinate). Модели — через OpenRouter; генеративные — строго из списка в <code>.env</code>. Эта документация лежит в <code>docs/</code> того же репозитория, собирается в один <code>index.html</code> и в образ не входит.</p>
+<p><strong>TL;DR для разработчика.</strong> Один Python-репозиторий <code>Telebrief</code> (Python 3.14, async), один образ Docker на пять процессов Compose, PostgreSQL 19 с pgvector как единственное хранилище и очередь задач (Procrastinate). Модели — через OpenRouter; фоновая обработка может идти через TokenHarbor. Генеративные модели — строго из списка в <code>.env</code>. Эта документация лежит в <code>docs/</code> того же репозитория, собирается в один <code>index.html</code> и в образ не входит.</p>
 </blockquote>
 <h3>Части репозитория</h3>
 <div class="tw">
@@ -2963,7 +2971,7 @@ erDiagram
 </tr>
 <tr>
 <td>LLM и эмбеддинги</td>
-<td><code>openai</code> SDK → OpenRouter</td>
+<td><code>openai</code> SDK → OpenRouter; фоновая обработка — TokenHarbor (free-модель) при заданной <code>TOKENHARBOR_PROCESSING_MODEL</code></td>
 <td>Gate, Rich Analysis, отбор, автор, редактор, эмбеддинги</td>
 </tr>
 <tr>
@@ -3073,7 +3081,19 @@ erDiagram
 </tr>
 <tr>
 <td><code>OPENROUTER_PROCESSING_MODEL</code></td>
-<td>Фоновая обработка: Gate, Rich Analysis, хроника</td>
+<td>Фоновая обработка через OpenRouter: Gate, Rich Analysis, хроника; работает как фолбэк фонового шлюза TokenHarbor. Пул <code>openrouter/free</code> вызывается без reasoning: часть его free-моделей тратит весь бюджет стадии на рассуждения и возвращает пустой ответ</td>
+</tr>
+<tr>
+<td><code>ORCAROUTER_MODEL</code></td>
+<td>Слоты публикации при провайдере <code>orcarouter</code>: тот же OpenRouter-клиент, но через <code>https://api.orcarouter.ai/v1</code> с ключом <code>ORCAROUTER_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>TOKENHARBOR_MODEL</code></td>
+<td>Слоты публикации при провайдере <code>tokenharbor</code>: тот же OpenRouter-клиент, но через <code>https://tokenharbor.ai/v1</code> с ключом <code>TOKENHARBOR_API_KEY</code>. Free-модели (<code>deepseek-v4.1-flash:free</code>) берут из 7-дневного аллоуэнса аккаунта. Лимит запросов: 60 в минуту и 1800 в час. Суточного лимита у аккаунта нет</td>
+</tr>
+<tr>
+<td><code>TOKENHARBOR_PROCESSING_MODEL</code></td>
+<td>Фон на TokenHarbor при любом <code>ai_provider</code>: Gate, Rich Analysis, хроника. Это первый слот фона, прежний фон OpenRouter остаётся фолбэком, автор и редактор не меняются (см. <a href="#adr-0014">ADR-0014</a>). Пустое значение: фонового слота TokenHarbor нет</td>
 </tr>
 <tr>
 <td><code>OPENROUTER_IMAGE_MODEL</code>, <code>GEMINI_IMAGE_MODEL</code></td>
@@ -3087,7 +3107,8 @@ erDiagram
 </table>
 </div>
 <p><code>validate_model_allowed</code> (<code>src/ai_providers.py</code>) отклоняет генеративную модель, не объявленную в переменных <code>ENV_MODEL_VARS</code>, до сетевого запроса; суффикс вроде <code>:floor</code> при сравнении отбрасывается. Модель эмбеддингов этой проверкой не покрыта, а при пустом списке переменных проверка ничего не ограничивает (<a href="#l3-risks">Риски</a>). Значения в <code>.env.example</code> — пример и могут отличаться от рабочих.</p>
-<p><strong>Учёт расходов.</strong> Каждый завершённый ответ модели записывается в <code>llm_usage_events</code> одной строкой: стадия, модель, провайдер, процесс-источник (<code>origin</code>, имя запущенного скрипта, например <code>worker.py</code> или <code>preview_article.py</code>), токены входа, кэша, выхода и reasoning и стоимость из <code>usage.cost</code> ответа OpenRouter. Стадию задаёт <code>llm_call_context</code> (<code>src/llm_telemetry.py</code>) в месте вызова: <code>event_triage</code>, <code>event_analysis</code>, <code>publication_selection</code>, <code>digest_writer</code>, <code>digest_condense</code>, <code>digest_editor</code>, <code>article_writer</code>, <code>article_editor</code>, <code>chronicle_week</code>, <code>chronicle_rollup</code>, <code>situation_memory</code>, <code>image_prompt</code>, <code>image_generation</code> (картинка выпуска), <code>embedding</code> (эмбеддинги фрагментов), <code>rubric_embedding</code> (эмбеддинги рубрик и карточек дайджеста), <code>claim_embedding</code> (запрос исторического контекста); вызовы без контекста (прежние пути) пишутся как <code>untagged</code>. <code>LLMUsageRecorder</code> (<code>src/llm_usage.py</code>) копит записи в памяти и пишет их одной транзакцией раз в 5 секунд; <code>ApplicationInfrastructure</code> ставит его при <code>open()</code> и дописывает остаток при <code>close()</code>. Ошибка записи только логируется и не влияет на вызов модели; строка лога <code>llm_usage</code> остаётся в любом случае. Учитываются также эмбеддинги (<code>src/embedding_providers.py</code>), генерация картинок (<code>src/image_generator.py</code>: OpenRouter через <code>chat/completions</code> или <code>/images</code>, прямой Gemini) и провайдеры Google и Anthropic; не учитывается только локальный Ollama. Провайдеры без <code>usage.cost</code> (Google, Anthropic, прямой Gemini) пишут строку с токенами и <code>cost_usd = NULL</code>; отчёт выводит такие вызовы отдельной строкой и не включает их в $. Запрос, завершившийся ошибкой, строки не создаёт. Отчёт: <code>scripts/llm_cost_report.py</code>.</p>
+<p><code>resolve_processing_provider</code> (<code>src/processing/providers.py</code>) передаёт <code>openrouter_base_url</code> в <code>create_provider</code>. Поэтому при провайдере <code>orcarouter</code> или <code>tokenharbor</code> фон вызывает модель на адресе этого шлюза, а не на <code>openrouter.ai</code>.</p>
+<p><strong>Учёт расходов.</strong> Каждый завершённый ответ модели записывается в <code>llm_usage_events</code> одной строкой: стадия, модель, провайдер, процесс-источник (<code>origin</code>, имя запущенного скрипта, например <code>worker.py</code> или <code>preview_article.py</code>), токены входа, кэша, выхода и reasoning и стоимость из <code>usage.cost</code> ответа. Стадию задаёт <code>llm_call_context</code> (<code>src/llm_telemetry.py</code>) в месте вызова: <code>event_triage</code>, <code>event_analysis</code>, <code>publication_selection</code>, <code>digest_writer</code>, <code>digest_condense</code>, <code>digest_editor</code>, <code>article_writer</code>, <code>article_editor</code>, <code>chronicle_week</code>, <code>chronicle_rollup</code>, <code>situation_memory</code>, <code>image_prompt</code>, <code>image_generation</code> (картинка выпуска), <code>embedding</code> (эмбеддинги фрагментов), <code>rubric_embedding</code> (эмбеддинги рубрик и карточек дайджеста), <code>claim_embedding</code> (запрос исторического контекста); вызовы без контекста (прежние пути) пишутся как <code>untagged</code>. <code>LLMUsageRecorder</code> (<code>src/llm_usage.py</code>) копит записи в памяти и пишет их одной транзакцией раз в 5 секунд; <code>ApplicationInfrastructure</code> ставит его при <code>open()</code> и дописывает остаток при <code>close()</code>. Ошибка записи только логируется и не влияет на вызов модели; строка лога <code>llm_usage</code> остаётся в любом случае. Учитываются также эмбеддинги (<code>src/embedding_providers.py</code>), генерация картинок (<code>src/image_generator.py</code>: OpenRouter через <code>chat/completions</code> или <code>/images</code>, прямой Gemini) и провайдеры Google и Anthropic; не учитывается только локальный Ollama. Провайдеры без <code>usage.cost</code> (Google, Anthropic, прямой Gemini) пишут строку с токенами и <code>cost_usd = NULL</code>; отчёт выводит такие вызовы отдельной строкой и не включает их в $. Запрос, завершившийся ошибкой, строки не создаёт. Отчёт: <code>scripts/llm_cost_report.py</code>.</p>
 <h3>Где настройки</h3>
 <p>Значения меняются в <code>config.yaml</code> (монтируется в контейнеры только для чтения) и <code>.env</code>; комментарии в <code>config.yaml</code> объясняют выбор значений. Документ называет ключ там, где описано его действие:</p>
 <div class="tw">
@@ -3250,9 +3271,9 @@ erDiagram
 </thead>
 <tbody>
 <tr>
-<td>Периодический сбор выключен (<code>periodic_ingestion_enabled: false</code>), чаты читаются только за 30 минут до выпуска</td>
-<td>Вся обработка окна сжата перед слотом; задержка Gate или эмбеддингов сдвигает выпуск к дедлайну. Причина выключения не задокументирована — <strong>Needs verification</strong></td>
-<td>Записать причину в ADR; включить фоновый сбор с редким интервалом</td>
+<td>Пауза фонового Gate (<code>triage_interval_seconds = 3600</code>) разбирает до 10 сюжетов в час, а публикационная пачка <code>process_publication_authority_batch</code> идёт без паузы</td>
+<td>При всплеске хвост доходит до публикационной пачки и уходит залпом перед выпуском; отложенный повтор держит свой замок, поэтому цепочек может быть две. Плотность сглажена, но суточный объём вызовов <code>RPD</code> не снижен</td>
+<td>Уменьшить паузу или ограничить публикационную пачку и повтор; решение и цифры — <a href="#adr-0012">ADR-0012</a></td>
 </tr>
 <tr>
 <td>Одна пользовательская сессия Telethon (<code>sessions/user.session</code>) для всех чатов</td>
@@ -3306,7 +3327,12 @@ erDiagram
 <tr>
 <td>Задача памяти о ситуациях передаёт провайдеру <code>settings.openai_model</code> (без настройки — <code>gpt-5-nano</code>), которого нет в <code>.env</code>; какая модель отвечает и не падает ли задача — <strong>Needs verification</strong></td>
 <td>Дайджест может выходить без фона о долгих ситуациях, и это видно только в логах</td>
-<td>Брать модель обработки (<code>OPENROUTER_PROCESSING_MODEL</code>), как хроника</td>
+<td>Брать модель обработки (<code>TOKENHARBOR_PROCESSING_MODEL</code> или <code>OPENROUTER_PROCESSING_MODEL</code>), как хроника</td>
+</tr>
+<tr>
+<td>Free-аллоуэнс TokenHarbor израсходован на 7-дневное окно: <code>:free</code> модели отвечают <code>429</code> до <code>reset_at</code>, а выключенные в аккаунте отдают <code>403</code></td>
+<td>Фон стоит до конца окна. Gate и Rich Analysis ждут. Публикация может уйти в <code>fail_closed</code> по дедлайну готовности</td>
+<td>Смотреть <code>used_pct</code> и <code>reset_at</code> через <code>GET https://tokenharbor.ai/api/cli/free-tier</code>. Платные модели аккаунта этим не затронуты</td>
 </tr>
 <tr>
 <td><code>article_editor_max_attempts: 3</code> в <code>config.yaml</code>, а код ограничивает редактор статьи двумя вызовами</td>
@@ -3570,6 +3596,18 @@ erDiagram
 <td>Gate не переспрашивает неназванную услугу и не переоткрывает исчерпанные сюжеты</td>
 <td>Принято</td>
 <td>2026-11-22</td>
+</tr>
+<tr>
+<td><a href="#adr-0012">0012</a></td>
+<td>Сбор идёт круглосуточно, фоновый Gate — с паузой в час</td>
+<td>Принято</td>
+<td>2026-12-07</td>
+</tr>
+<tr>
+<td><a href="#adr-0014">0014</a></td>
+<td>Фоновый шлюз TokenHarbor, публикация остаётся на платном OpenRouter</td>
+<td>Принято</td>
+<td>2026-12-12</td>
 </tr>
 </tbody>
 </table>
@@ -4060,6 +4098,100 @@ erDiagram
 <li><code>src/jobs/event_authority.py</code>: итоговый лог пачки содержит эти поля.</li>
 <li>Тест <code>test_partial_batch_keeps_valid_decisions_and_defers_only_the_invalid_story</code> в <code>tests/test_gate_extraction_recovery.py</code> сохранён. Он проверяет, что валидные решения пачки сохраняются, а отказ касается только невалидного сюжета.</li>
 <li>Миграция <code>0047</code> не добавлена.</li>
+</ul>
+</section>
+
+<section id="adr-0012" data-level="ADR">
+<div class="eyebrow">ADR · Решение 0012</div>
+<h2>ADR-0012: Сбор идёт круглосуточно, фоновый Gate — с паузой в час</h2>
+<p class="adr-meta"><span class="badge badge-ok">Принято</span> · Дата: 2026-12-07 · Касается: <a href="#l3-ingestion-detail">Сбор и обработка</a></p>
+<h3>Контекст и проблема</h3>
+<p>Периодический сбор был выключен (<code>settings.periodic_ingestion_enabled: false</code>). Чат читался только за 30 минут до слота: <code>PublicationOrchestrator</code> ставил сканы с триггером <code>PRE_PUBLISH</code> за <code>pre_publish_lead_minutes</code>. Вся обработка окна — вытягивание, эмбеддинги, кластеризация, Gate, Rich Analysis, отбор, выпуск — сжималась в эти полчаса.</p>
+<p>Вызовы Gate шли залпом: фоновая цепочка продолжалась сразу после каждой пачки с прогрессом. Вместе с ней упирался в провайдера и выпуск, который читает тот же пул моделей. Провайдер отвечал 429.</p>
+<h3>Движущие факторы</h3>
+<ul>
+<li>Лимит провайдера поминутный (RPM). Важна плотность вызовов за минуту, а не их сумма за сутки.</li>
+<li>Выпуск и статья читают тот же пул, что и фон. Их вызовы должны проходить, когда фон не давит.</li>
+<li>Свежесть. Материал должен оседать по мере поступления, а не стоять сутки до слота.</li>
+<li>Пауза должна сглаживать всю фоновую нагрузку, а не одну цепочку: каждая пачка, в том числе по новой работе, ждёт своей очереди. Свежесть к выпуску даёт отдельная пачка перед снимком.</li>
+</ul>
+<h3>Рассмотренные варианты</h3>
+<ul>
+<li><strong>Оставить как есть.</strong> Вся обработка окна — в 30 минутах перед слотом. Залп Gate и выпуска приходится на одно окно.</li>
+<li><strong>Запускать тираж каждый час.</strong> Плавности не даёт: тираж делает 2–5 вызовов в сутки, а лимиты ест фон. И противоречит контракту: один пост на выпуск, а не 24 коротких.</li>
+<li><strong>Сбор круглосуточно, Gate без паузы.</strong> Сбор появляется, но цепочка догоняет очередь сразу после каждой пачки: залп переезжает из окна в день, плотность остаётся.</li>
+<li><strong>Пауза только для цепочки (отклонено).</strong> Новая работа запускала пачку сразу. С каждым сбором залп возвращался: пауза почти ничего не сглаживала.</li>
+<li><strong>Сбор круглосуточно и пауза Gate (выбрано).</strong> Сбор идёт всё время, а любая фоновая пачка — по одной за <code>triage_interval_seconds</code>.</li>
+</ul>
+<h3>Решение</h3>
+<ul>
+<li><code>settings.periodic_ingestion_enabled</code> включает сбор по расписанию.</li>
+<li><code>collection.telegram_interval_minutes</code> задаёт, как часто читается один источник.</li>
+<li><code>event_pipeline.triage_interval_seconds</code> задаёт паузу между пачками фоновой цепочки; <code>0</code> оставляет прежнее поведение без паузы.</li>
+<li><code>dispatch_background_authority</code> ставит пачку через тот же замок <code>authority-background-queue</code>, поэтому пачка по новой работе тоже ждёт.</li>
+<li><code>event_pipeline.authority_shard_count</code> — один шард, значит одна цепочка вместо двух.</li>
+</ul>
+<h3>Последствия</h3>
+<ul>
+<li>Фоновая цепочка разбирает до 10 сюжетов в час: ожидающая пачка одна на шард, а новая работа встаёт в ту же очередь.</li>
+<li>Перед снимком пачка <code>process_publication_authority_batch</code> паузы не ждёт, поэтому свежий материал попадает в выпуск.</li>
+<li>Пока ждёт отложенный повтор (<code>defer_background_authority_retry</code>), его замок отдельный: цепочек может быть две. Объём остаётся ограниченным длиной бэклога.</li>
+<li>Хвост перед выпуском остаётся маленьким. При всплеске он доходит до публикационной пачки, а та идёт без паузы: остаток записан в <a href="#l3-risks">известных рисках</a>.</li>
+<li>Пауза сглаживает плотность, но не снижает суточный объём вызовов (<code>RPD</code>).</li>
+</ul>
+<h3>Реализация</h3>
+<ul>
+<li><code>src/jobs/event_authority.py</code> — <code>_background_triage_interval</code>, <code>_defer_background_authority_continuation</code>.</li>
+<li><code>src/config/schemas/publication.py</code>, <code>src/config/parsers/publication.py</code> — ключ <code>triage_interval_seconds</code>.</li>
+<li><code>src/jobs/ingestion.py</code> — <code>dispatch_due_sources</code> под <code>periodic_ingestion_enabled</code>.</li>
+<li><code>config.yaml</code> — <code>periodic_ingestion_enabled</code>, <code>triage_interval_seconds</code>, <code>authority_shard_count</code>.</li>
+<li><code>tests/test_authority_triage_pacing.py</code> — пауза, отсутствие паузы при <code>0</code>, немедленный запуск по новой работе.</li>
+</ul>
+</section>
+
+<section id="adr-0014" data-level="ADR">
+<div class="eyebrow">ADR · Решение 0014</div>
+<h2>ADR-0014: Фоновый шлюз TokenHarbor, публикация остаётся на платном OpenRouter</h2>
+<p class="adr-meta"><span class="badge badge-ok">Принято</span> · Дата: 2026-12-12 · Касается: <a href="#l3-repositories">Репозитории и стек</a></p>
+<h3>Контекст и проблема</h3>
+<p>Триаж (Gate), Rich Analysis и хроника идут через <code>OPENROUTER_PROCESSING_MODEL</code>. Фон потребляет основную часть вызовов модели, и на free-тарифе он упирается в лимит провайдера. У OrcaRouter free-тариф даёт 10 запросов в минуту и 50 в сутки при нулевом пожизненном расходе. За 12 декабря Gate сделал 17 вызовов, из них 5 закончились ошибкой. Суточное ведро упирается раньше, чем разбирается дневной поток: один цикл разбора может стоить до 40 вызовов Rich Analysis.</p>
+<p>Переключать <code>ai_provider</code> целиком нельзя. Провайдер выбирается для всех стадий сразу, поэтому <code>ai_provider: &quot;tokenharbor&quot;</code> уводит на free-модель <code>deepseek-v4.1-flash:free</code> ещё и автора дайджеста и лонгрида. Это просадка качества двух главных продукт-переживаний.</p>
+<h3>Движущие факторы</h3>
+<ul>
+<li>Фон должен выходить за пределы 50 вызовов в сутки и не упираться в суточное ведро.</li>
+<li>Автор дайджеста и лонгрида остаётся на платном OpenRouter: <code>OPENROUTER_MODEL</code>.</li>
+<li>Отказ нового шлюза не должен останавливать конвейер: нужен прежний путь фона как фолбэк.</li>
+<li>Границы задаются настройкой, а не правкой кода под каждый шлюз.</li>
+</ul>
+<h3>Рассмотренные варианты</h3>
+<ul>
+<li><strong>Переключить <code>ai_provider</code> на <code>tokenharbor</code>.</strong> Просто, но free-модель уходит в публикацию: качество дайджеста и статьи падает.</li>
+<li><strong>Оставить фон на OrcaRouter free.</strong> Нулевая цена, но 50 запросов в сутки и насыщение free-канала: фон стоит, публикация уходит в <code>fail_closed</code> по дедлайну готовности.</li>
+<li><strong>Отдельный фоновый шлюз (выбрано).</strong> <code>TOKENHARBOR_PROCESSING_MODEL</code> занимает первый слот фона, прежние слоты OpenRouter остаются фолбэком. Публикация не меняется.</li>
+<li><strong>Поднять свой прокси с очередью и бюджетами.</strong> Ещё один процесс и поверхность отказа ради того же результата. Не выбран.</li>
+</ul>
+<h3>Решение</h3>
+<ul>
+<li><code>TOKENHARBOR_PROCESSING_MODEL</code> в <code>.env</code> задаёт модель фонового шлюза. Когда она задана и есть <code>TOKENHARBOR_API_KEY</code>, <code>resolve_processing_provider</code> (<code>src/processing/providers.py</code>) ставит слот <code>tokenharbor-processing</code> первым, а прежний фон OpenRouter идёт следом как фолбэк.</li>
+<li>Право первого слота у фонового шлюза TokenHarbor, следом идёт прежний фон OpenRouter.</li>
+<li>Когда <code>ai_provider</code> уже <code>tokenharbor</code>, отдельный фоновый слот не добавляется: он повторил бы тот же шлюз.</li>
+<li><code>resolve_processing_provider</code> передаёт адрес шлюза (<code>openrouter_base_url</code>) в <code>create_provider</code>. Без этого фон всегда шёл на <code>openrouter.ai</code>, и ключ другого шлюза получал <code>AuthenticationError</code>.</li>
+<li>Автор и редактор дайджеста и лонгрида не участвуют: они строят провайдера из <code>OPENROUTER_MODEL</code> и <code>OPENROUTER_BASE_URL</code> (<code>src/article_generator.py</code>).</li>
+</ul>
+<h3>Последствия</h3>
+<ul>
+<li>Фон тратит free-аллоуэнс TokenHarbor, а не суточное ведро OrcaRouter. Лимит запросов там 60 в минуту и 1800 в час, суточного нет; free-модели живут на 7-дневном аллоуэнсе.</li>
+<li>Аллоуэнс измеряется в процентах окна, а не в запросах. По замерам три батча Gate из 10 сюжетов дали 2 % недельного окна (поле округлено до целого), то есть порядка 15–30 батчей в сутки. Нет суточной стены: бэклог можно разобрать одним залпом перед выпуском.</li>
+<li>Публикация остаётся на платных моделях OpenRouter, её качество и цена не меняются.</li>
+<li>Отказ TokenHarbor (<code>429</code>, <code>403</code>, сеть) отправляет вызов на прежний фон OpenRouter. Ключ фона логгируется как <code>quota</code>, повторы не исчерпывают сюжет: он ждёт с паузой до часа.</li>
+<li>Если фон стоит до <code>reset_at</code>, готовность публикации ждёт до дедлайна и уходит в <code>fail_closed</code> (<a href="#l3-risks">Риски</a>).</li>
+</ul>
+<h3>Реализация</h3>
+<ul>
+<li><code>src/processing/providers.py</code> — <code>_tokenharbor_processing_provider</code>, порядок слотов в <code>resolve_processing_provider</code>.</li>
+<li><code>src/config/loader.py</code> — <code>TOKENHARBOR_API_KEY</code>, <code>TOKENHARBOR_BASE_URL</code>, <code>TOKENHARBOR_MODEL</code>, <code>TOKENHARBOR_PROCESSING_MODEL</code>. Без отдельного ключа фоновый слот не строится.</li>
+<li><code>src/ai_providers.py</code> — провайдер <code>tokenharbor</code> как OpenRouter-совместимый шлюз, <code>TOKENHARBOR_BASE_URL</code>, allowlist <code>ENV_MODEL_VARS</code>.</li>
+<li>Тесты: <code>tests/test_processing_provider.py</code>, <code>tests/test_tokenharbor_provider.py</code>.</li>
 </ul>
 </section>
       </main>

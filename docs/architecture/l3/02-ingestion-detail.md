@@ -63,10 +63,10 @@ sequenceDiagram
 
 ### Trigger (Триггер)
 
-- **Сбор:** `scan_source(source_id, trigger)` в очереди `collection`. Перед выпуском — от `PublicationOrchestrator` с триггером `PRE_PUBLISH` и приоритетом `PRE_PUBLISH_PRIORITY = 100`. Плановый опрос `dispatch_due_sources` (интервал по умолчанию `DEFAULT_INTERVAL_MINUTES = 45` или `daily_times` источника) работает, только если `settings.periodic_ingestion_enabled: true`; в `config.yaml` стоит `false`.
+- **Сбор:** `scan_source(source_id, trigger)` в очереди `collection`. Перед выпуском — от `PublicationOrchestrator` с триггером `PRE_PUBLISH` и приоритетом `PRE_PUBLISH_PRIORITY = 100`. Плановый опрос `dispatch_due_sources` (интервал по умолчанию `DEFAULT_INTERVAL_MINUTES = 45` или `daily_times` источника) работает, когда `settings.periodic_ingestion_enabled: true`; в `config.yaml` сбор включён, интервал — `collection.telegram_interval_minutes = 45`.
 - **Обработка:** `process_event_revisions(revision_ids)` ставит `IngestionService` в той же транзакции, что и ревизии, пачками по `revision_processing_batch_size = 50`. Страховка — `requeue_unfinished_revisions` каждые 10 минут: ревизии старше `RECOVERY_RETRY_AFTER_SECONDS = 600`, до `RECOVERY_MAX_REVISIONS_PER_SWEEP = 500` за проход. Берётся самый свежий хвост, но в очередь он ставится от старых к новым и вместе с незавершёнными родительскими сообщениями цепочек ответов — чтобы короткий ответ при кластеризации нашёл сюжет родителя.
 - **Gate перед выпуском:** заявка, у которой есть сюжеты без актуального решения, ставит `process_publication_authority_gap(intent_id)` с приоритетом `PUBLICATION_AUTHORITY_PRIORITY = 100`; он раскладывает работу на `process_publication_authority_batch` в очереди `authority`.
-- **Gate в фоне:** `periodic_background_authority_dispatch` (cron `0 */5 * * *`) → `dispatch_background_authority` → `process_background_authority_batch` с приоритетом `-10`. Требует `event_pipeline.background_authority_enabled: true`.
+- **Gate в фоне:** `periodic_background_authority_dispatch` (cron `0 */5 * * *`) → `dispatch_background_authority` → `process_background_authority_batch` с приоритетом `-10`. Требует `event_pipeline.background_authority_enabled: true`. Цепочка идёт с паузой: после пачки с прогрессом следующая ставится на `event_pipeline.triage_interval_seconds = 3600`, поэтому фоновая цепочка разбирает до 10 сюжетов в час, а не залпом ([ADR-0012](#adr-0012)). Пачка по новой работе ставится через тот же замок и тоже ждёт паузы, поэтому залпа нет. Шард один (`authority_shard_count = 1`), вызовы идут по одному. Ожидающая пачка одна на шард: замок `authority-background-queue` не даёт открыть вторую цепочку. Повтор (`defer_background_authority_retry`) держит свой замок: пока он ждёт, цепочек может быть две.
 - **Rich Analysis:** `periodic_event_enrichment_dispatch` каждые 5 минут ставит `process_event_enrichment(story_id, assignment_id)` для сюжетов с `retention = KEEP`, `enrichment = ANALYZE`, `scope_class ∈ {LOCAL, DIRECT_IMPACT}` и непросроченным повтором, не больше `rich_analysis_max_calls_per_cycle = 40` за цикл.
 
 ### Input (Входные данные и контракты)
@@ -129,7 +129,8 @@ erDiagram
 | Повторы `process_event_revisions` | 2 попытки, 30 с + 60 с линейно | `EVENT_REVISION_PROCESSING_RETRY_STRATEGY` |
 | Параллельность `processing` | не больше 2 | `MAX_SAFE_PROCESSING_CONCURRENCY` |
 | Параллельность `authority` | не больше 4 | `MAX_SAFE_AUTHORITY_CONCURRENCY` |
-| Шарды фонового Gate | 2 | `event_pipeline.authority_shard_count` |
+| Шарды фонового Gate | 1 | `event_pipeline.authority_shard_count` |
+| Пауза фонового Gate | 3600 с, `0` — без паузы | `event_pipeline.triage_interval_seconds` |
 | Ответ Gate | до 12 288 токенов; ответ на 10 сюжетов без reasoning укладывается примерно в 4 тыс. Предел ограничивает цену зациклившегося ответа: обрезанный ответ не разбирается, и сюжеты пачки уходят на повтор | `event_pipeline.triage_max_output_tokens` |
 
 </div>

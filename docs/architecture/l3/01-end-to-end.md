@@ -86,11 +86,11 @@ sequenceDiagram
 | Задача | Расписание (UTC) | Что делает |
 | --- | --- | --- |
 | `publication_schedule_dispatcher` | каждую минуту | Сверяет открытые заявки, создаёт новые по расписанию |
-| `dispatch_due_sources` | каждую минуту | Плановый опрос источников; выходит сразу, пока `periodic_ingestion_enabled: false` |
+| `dispatch_due_sources` | каждую минуту | Плановый опрос источников; включён, интервал — `collection.telegram_interval_minutes = 45` |
 | `requeue_unfinished_revisions` | каждые 10 минут | Подбирает застрявшие ревизии, до 500 за проход |
 | `retry_stalled_jobs` | каждые 10 минут | Возвращает в очередь задачи, зависшие в состоянии `doing` |
 | `periodic_event_enrichment_dispatch` | каждые 5 минут | Ставит Rich Analysis для сюжетов с `enrichment=ANALYZE`, до 40 за цикл |
-| `periodic_background_authority_dispatch` | в 0 минут каждого 5-го часа | Фоновый Gate для накопившихся сюжетов |
+| `periodic_background_authority_dispatch` | в 0 минут каждого 5-го часа | Фоновый Gate для накопившихся сюжетов; следующая пачка — через `triage_interval_seconds = 3600` |
 | `publication-failure-notification-redrive` | каждые 5 минут | Повторяет неотправленные уведомления о сбое |
 | `storyline-chronicle` | в 35 минут каждого 2-го часа | Хроника сюжетных линий для итогов периода |
 | `situation-memory-update` | 04:20 и 16:20 | Память о текущих ситуациях для дайджеста |

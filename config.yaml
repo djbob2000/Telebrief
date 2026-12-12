@@ -98,7 +98,7 @@ settings:
   publication_snapshot_lag_minutes: 0
   publication_readiness_deadline_minutes: 120
   publication_readiness_on_deadline: fail_closed
-  periodic_ingestion_enabled: false
+  periodic_ingestion_enabled: true
   reasoning_effort: "low"
 
   event_pipeline:
@@ -125,10 +125,14 @@ settings:
     event_processing_cycle_lease_seconds: 600
     event_processing_stage_lease_seconds: 600
     authority_provider_timeout_seconds: 540
-    authority_shard_count: 2
+    authority_shard_count: 1
     revision_processing_batch_size: 50
     triage_max_input_chars: 48000
     triage_split_max_extra_calls_per_cycle: 8
+    # Pace the background Gate: after a batch with progress the next one waits an
+    # hour, so the backlog drains in ~10 stories per hour instead of a burst
+    # before the publication slot. New material still dispatches a batch at once.
+    triage_interval_seconds: 3600
 
 
   edition_scopes:
@@ -151,6 +155,8 @@ settings:
         - "Программы помощи, сборы, выдача медикаментов и отдых для внутренне перемещенных лиц (ВПЛ/ВПО), организуемые Бердянской городской военной администрацией (БМВА), волонтерским центром «Рідна_Стежка», «Медицина Херсонщини» или партнерскими хабами за пределами города (в Запорожье, с. Петрополь, доставка через «Новую почту»), классифицируются как OUT_OF_SCOPE / DROP для городского выпуска, поскольку происходят за пределами фокусной зоны для жителей в эвакуации."
 
   # OpenRouter provider settings:
+  # `orcarouter` switches the same client to https://api.orcarouter.ai/v1
+  # with ORCAROUTER_API_KEY, ORCAROUTER_BASE_URL and ORCAROUTER_MODEL.
   ai_provider: "openrouter"
   api_timeout: 300
 
