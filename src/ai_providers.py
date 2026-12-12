@@ -462,7 +462,7 @@ class ProviderCascade(AIProvider):
 
     def __init__(
         self,
-        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str]],
+        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str | None]],
         logger: logging.Logger,
         *,
         cooldown_seconds: float = 900.0,

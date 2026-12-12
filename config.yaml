@@ -129,9 +129,9 @@ settings:
     revision_processing_batch_size: 50
     triage_max_input_chars: 48000
     triage_split_max_extra_calls_per_cycle: 8
-    # Pace the background Gate: after a batch with progress the next one waits an
-    # hour, so the backlog drains in ~10 stories per hour instead of a burst
-    # before the publication slot. New material still dispatches a batch at once.
+    # Pace the background Gate: a background batch starts an hour after it is
+    # queued, so the backlog drains in ~10 stories per hour instead of a burst.
+    # New material waits for the same pause. The publication batch is not paced.
     triage_interval_seconds: 3600
 
 

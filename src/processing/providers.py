@@ -19,7 +19,7 @@ def _get(config: Any, name: str, default: Any = "") -> Any:
 
 def _tokenharbor_processing_provider(
     config: Any, logger: logging.Logger, timeout: int
-) -> Any | None:
+) -> tuple[OpenAIProvider, str] | None:
     """Build the TokenHarbor background transport, or None when not configured.
 
     Only the background moves: the writer keeps its own OpenRouter cascade.
@@ -39,6 +39,14 @@ def _tokenharbor_processing_provider(
         logger=logger,
         timeout=timeout,
     ), model
+
+
+def _fallback_label(label: str) -> str:
+    """Name a slot so ProviderCascade orders it after the primary slots."""
+    lowered = label.lower()
+    if "fallback" in lowered or "secondary" in lowered or "backup" in lowered:
+        return label
+    return f"{label}-fallback"
 
 
 class _NoInjectedRuntime:
@@ -70,27 +78,30 @@ def resolve_processing_provider(
     runtime injection behavior.
     """
     timeout = request_timeout or 300
-    overrides: list[tuple[str, Any, str]] = []
     harbor = _tokenharbor_processing_provider(config, logger, timeout)
-    if harbor is not None:
-        overrides.append(("tokenharbor-processing", harbor[0], harbor[1]))
-    if not overrides:
+    if harbor is None:
         return _resolve_openrouter_processing(runtime, config, logger, timeout)
 
-    slots: list[tuple[str, Any, str]] = list(overrides)
+    slots: list[tuple[str, Any, str | None]] = [("tokenharbor-processing", harbor[0], harbor[1])]
     if str(getattr(config, "openrouter_api_key", "") or "").strip():
         fallback = _resolve_openrouter_processing(
             _NoInjectedRuntime(runtime), config, logger, timeout
         )
         if isinstance(fallback, ProviderCascade):
-            slots.extend(fallback.providers)
-        elif fallback is not None:
+            fallback_slots: list[tuple[str, Any, str | None]] = list(fallback.providers)
+        else:
             fallback_model = _configured_openrouter_models(
                 str(_get(config, "openrouter_model")),
                 str(_get(config, "openrouter_model_2")),
                 getattr(config, "openrouter_models", None),
             )[0]
-            slots.append(("openrouter-processing", fallback, fallback_model))
+            fallback_slots = [("openrouter-processing", fallback, fallback_model)]
+        # ProviderCascade rotates every slot whose label does not name it a
+        # fallback, so the OpenRouter lane must carry the word to stay behind
+        # TokenHarbor instead of taking every other call.
+        slots.extend(
+            (_fallback_label(label), provider, model) for label, provider, model in fallback_slots
+        )
     return ProviderCascade(slots, logger)
 
 

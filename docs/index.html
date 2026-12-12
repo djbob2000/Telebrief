@@ -3331,7 +3331,7 @@ erDiagram
 </tr>
 <tr>
 <td>Free-аллоуэнс TokenHarbor израсходован на 7-дневное окно: <code>:free</code> модели отвечают <code>429</code> до <code>reset_at</code>, а выключенные в аккаунте отдают <code>403</code></td>
-<td>Фон стоит до конца окна. Gate и Rich Analysis ждут. Публикация может уйти в <code>fail_closed</code> по дедлайну готовности</td>
+<td>Слот TokenHarbor уходит в паузу (<code>cooldown</code>), и фон идёт через платный слот <code>openrouter-processing-fallback</code>. Gate не встаёт, но расходы OpenRouter растут до конца окна</td>
 <td>Смотреть <code>used_pct</code> и <code>reset_at</code> через <code>GET https://tokenharbor.ai/api/cli/free-tier</code>. Платные модели аккаунта этим не затронуты</td>
 </tr>
 <tr>
@@ -4172,7 +4172,7 @@ erDiagram
 </ul>
 <h3>Решение</h3>
 <ul>
-<li><code>TOKENHARBOR_PROCESSING_MODEL</code> в <code>.env</code> задаёт модель фонового шлюза. Когда она задана и есть <code>TOKENHARBOR_API_KEY</code>, <code>resolve_processing_provider</code> (<code>src/processing/providers.py</code>) ставит слот <code>tokenharbor-processing</code> первым, а прежний фон OpenRouter идёт следом как фолбэк.</li>
+<li><code>TOKENHARBOR_PROCESSING_MODEL</code> в <code>.env</code> задаёт модель фонового шлюза. Когда она задана и есть <code>TOKENHARBOR_API_KEY</code>, <code>resolve_processing_provider</code> (<code>src/processing/providers.py</code>) ставит слот <code>tokenharbor-processing</code> первым. Прежний фон OpenRouter идёт следом под меткой <code>-fallback</code>: <code>ProviderCascade</code> чередует по кругу все слоты без слов <code>fallback</code>, <code>secondary</code> или <code>backup</code> в метке, поэтому без неё OpenRouter получал бы каждый второй вызов.</li>
 <li>Право первого слота у фонового шлюза TokenHarbor, следом идёт прежний фон OpenRouter.</li>
 <li>Когда <code>ai_provider</code> уже <code>tokenharbor</code>, отдельный фоновый слот не добавляется: он повторил бы тот же шлюз.</li>
 <li><code>resolve_processing_provider</code> передаёт адрес шлюза (<code>openrouter_base_url</code>) в <code>create_provider</code>. Без этого фон всегда шёл на <code>openrouter.ai</code>, и ключ другого шлюза получал <code>AuthenticationError</code>.</li>

@@ -252,7 +252,7 @@ def test_tokenharbor_takes_the_background_while_the_writer_stays_on_openrouter()
     assert response == "response from deepseek-v4.1-flash:free"
     assert [slot[0] for slot in provider.providers] == [
         "tokenharbor-processing",
-        "openrouter-processing",
+        "openrouter-processing-fallback",
     ]
     assert [slot[2] for slot in provider.providers] == [
         "deepseek-v4.1-flash:free",

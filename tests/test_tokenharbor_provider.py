@@ -123,7 +123,24 @@ def test_tokenharbor_processing_becomes_the_background_slot_alone(monkeypatch):
 
     assert [slot[0] for slot in provider.providers] == [
         "tokenharbor-processing",
-        "openrouter-processing",
+        "openrouter-processing-fallback",
     ]
     assert [slot[2] for slot in provider.providers] == [TH_MODEL, "openrouter/free"]
     assert config.settings.ai_model == "openai/gpt-6-luna"
+
+
+def test_tokenharbor_stays_first_on_every_background_call(monkeypatch):
+    """The OpenRouter lane is a fallback, not a round-robin peer of TokenHarbor."""
+    monkeypatch.setenv("AI_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-paid")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-6-luna")
+    monkeypatch.setenv("OPENROUTER_PROCESSING_MODEL", "openrouter/free")
+    monkeypatch.setenv("TOKENHARBOR_API_KEY", "thk_test")
+    monkeypatch.setenv("TOKENHARBOR_PROCESSING_MODEL", TH_MODEL)
+    config = load_config("config.yaml")
+    ProviderCascade.reset_global_state()
+
+    provider = resolve_processing_provider(SimpleNamespace(), config, logging.getLogger("test"))
+    orders = [[slot[0] for slot in provider._ordered_available_slots()[0]] for _ in range(4)]
+
+    assert orders == [["tokenharbor-processing", "openrouter-processing-fallback"]] * 4

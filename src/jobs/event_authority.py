@@ -279,8 +279,9 @@ async def _defer_background_authority_continuation(
     """Queue the next backlog batch, waiting ``delay_seconds`` when the chain is paced.
 
     One waiting batch per edition and shard is enough: while it waits, new work
-    and retries collapse into the same lock, so the chain keeps its pace instead
-    of growing parallel chains.
+    collapses into the same lock, so the chain keeps its pace instead of growing
+    parallel chains. A retry at a story's retry instant has its own lock and may
+    run between paced batches.
     """
     from procrastinate.exceptions import AlreadyEnqueued
 
