@@ -27,6 +27,10 @@ from src.llm_usage import record_call_usage, record_llm_usage, usage_record_from
 GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GOOGLE_MAX_OUTPUT_TOKENS = 65_536
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+# The free auto-router picks among OpenRouter's free models. Some of them spend
+# the whole stage budget on hidden reasoning and return empty content, so calls
+# to this pool always run without reasoning.
+OPENROUTER_FREE_MODEL = "openrouter/free"
 
 ENV_MODEL_VARS = (
     "OPENROUTER_MODEL",
@@ -263,6 +267,16 @@ def _resolve_openrouter_max_tokens(requested: int | None) -> int:
     if cap <= 0:
         raise ValueError("OPENROUTER_MAX_TOKENS must be positive")
     return min(effective, cap)
+
+
+def _is_openrouter_free_router(model: str) -> bool:
+    """Return whether the model is OpenRouter's free auto-router pool.
+
+    The pool mixes free models. A free model that reasons without a bound spends
+    the whole stage budget on hidden reasoning and returns no visible content at
+    effort="low"; calls to the pool therefore never reason.
+    """
+    return model.strip().lower() == OPENROUTER_FREE_MODEL
 
 
 def _openrouter_floor_quantizations(model: str) -> list[str]:
@@ -1065,6 +1079,11 @@ class OpenAIProvider(AIProvider):
     ) -> str:
         validate_model_allowed(model)
         is_openrouter = "openrouter" in self.base_url
+        if is_openrouter and _is_openrouter_free_router(model):
+            # Reasoning tokens count against max_tokens, and a free pool member
+            # that thinks without a bound returns an empty stage answer.
+            reasoning_effort = "none"
+            thinking = False
 
         effective_max_tokens = (
             _resolve_openrouter_max_tokens(max_tokens) if is_openrouter else max_tokens
