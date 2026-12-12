@@ -21,6 +21,7 @@ from openai import AsyncOpenAI
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import InternalServerError as OpenAIInternalServerError
 
+from src.admin_alerts import notify_admins
 from src.llm_telemetry import get_llm_call_context
 from src.llm_usage import (
     record_call_usage,
@@ -886,6 +887,11 @@ class ProviderCascade(AIProvider):
                             and quota_retry_after is not None
                             and quota_retry_after > 0
                             else "",
+                        )
+                        notify_admins(
+                            f"AI-провайдер {label} дал сбой ({kind}, {exc_type}). "
+                            f"Слот на паузе {int(cooldown)} с.",
+                            dedupe_key=f"provider-slot:{label}:{kind}",
                         )
                         if acceptance_metadata is not None:
                             acceptance_metadata["cooldown_decisions"].append(

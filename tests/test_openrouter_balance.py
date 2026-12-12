@@ -32,12 +32,19 @@ def test_parse_balance_handles_missing_budget() -> None:
     assert balance.daily_budget_remaining_usd is None
 
 
-def test_warnings_flag_low_credits_and_exhausted_daily_budget() -> None:
-    low = OpenRouterBalance(3.84, 1.9, "2026-11-08T00:00:00Z")
-    warnings = balance_warnings(low)
-    assert len(warnings) == 1
-    assert "$3.84" in warnings[0]
+def test_warnings_flag_empty_or_overdrawn_credits() -> None:
+    for credits in (0.0, -1.2):
+        warnings = balance_warnings(OpenRouterBalance(credits, 1.9, None))
+        assert len(warnings) == 1
+        assert f"${credits:.2f}" in warnings[0]
 
+
+def test_low_but_positive_credits_do_not_alert() -> None:
+    assert balance_warnings(OpenRouterBalance(1.76, 1.9, None)) == []
+    assert balance_warnings(OpenRouterBalance(0.01, 1.9, None)) == []
+
+
+def test_exhausted_daily_budget_still_warns() -> None:
     daily = OpenRouterBalance(50.0, 0.1, None)
     assert len(balance_warnings(daily)) == 1
 
@@ -54,7 +61,7 @@ def test_check_alerts_each_recipient_only_when_low(monkeypatch: pytest.MonkeyPat
         sent.append((chat_id, text))
 
     async def low_balance(api_key: str, base_url: str) -> OpenRouterBalance:
-        return OpenRouterBalance(3.0, 1.9, None)
+        return OpenRouterBalance(0.0, 1.9, None)
 
     monkeypatch.setattr("src.openrouter_balance.fetch_openrouter_balance", low_balance)
     warnings = asyncio.run(

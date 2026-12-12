@@ -52,7 +52,7 @@ group: "Платформа"
 | `retry_stalled_jobs` | каждые 10 минут | `get_stalled_jobs` Procrastinate → `retry_job`. Если `queueing_lock` занят зависшей копией той же задачи — отменяет её и повторяет |
 | `requeue_unfinished_revisions` | каждые 10 минут | Недообработанные ревизии — [Сбор и обработка знаний](#l3-ingestion-detail) |
 | `publication-failure-notification-redrive` | каждые 5 минут | Повторяет неотправленные `publication_failure_notifications` |
-| `openrouter-balance-check` | 07:00 | Предупреждает всех `admin_user_ids`, если на счёте меньше `MIN_CREDITS_REMAINING_USD = 5` долларов или от дневного лимита осталось меньше `MIN_DAILY_BUDGET_REMAINING_USD = 0,5`; без ключа или получателей не работает |
+| `openrouter-balance-check` | 07:00 | Предупреждает всех `admin_user_ids` только тогда, когда на счёте нет денег (`ALERT_CREDITS_REMAINING_USD = 0`, баланс ≤ 0), или когда от дневного лимита осталось меньше `MIN_DAILY_BUDGET_REMAINING_USD = 0,5`; без ключа или получателей не работает |
 
 </div>
 

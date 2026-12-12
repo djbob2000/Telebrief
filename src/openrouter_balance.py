@@ -16,8 +16,8 @@ import aiohttp
 
 logger = logging.getLogger(__name__)
 
-# Warn when the account has less than this many USD of credits left.
-MIN_CREDITS_REMAINING_USD = 5.0
+# Warn only when the account is empty or overdrawn: at or below this many USD.
+ALERT_CREDITS_REMAINING_USD = 0.0
 # Warn when the workspace daily budget (set in OpenRouter) is nearly used up.
 MIN_DAILY_BUDGET_REMAINING_USD = 0.5
 
@@ -48,16 +48,16 @@ def parse_balance(credits: dict[str, Any], key: dict[str, Any]) -> OpenRouterBal
 def balance_warnings(
     balance: OpenRouterBalance,
     *,
-    min_credits_usd: float = MIN_CREDITS_REMAINING_USD,
+    min_credits_usd: float = ALERT_CREDITS_REMAINING_USD,
     min_daily_usd: float = MIN_DAILY_BUDGET_REMAINING_USD,
 ) -> list[str]:
     """Return human-readable warnings; an empty list means the balance is fine."""
     warnings: list[str] = []
     credits = balance.credits_remaining_usd
-    if credits is not None and credits < min_credits_usd:
+    if credits is not None and credits <= min_credits_usd:
         warnings.append(
-            f"На счёте OpenRouter осталось ${credits:.2f}. Публикации остановятся, "
-            "когда баланс закончится. Пополните счёт."
+            f"На счёте OpenRouter закончились деньги: ${credits:.2f}. "
+            "Публикации остановятся. Пополните счёт."
         )
     daily = balance.daily_budget_remaining_usd
     if daily is not None and daily < min_daily_usd:

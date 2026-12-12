@@ -2731,7 +2731,7 @@ sequenceDiagram
 <tr>
 <td><code>openrouter-balance-check</code></td>
 <td>07:00</td>
-<td>Предупреждает всех <code>admin_user_ids</code>, если на счёте меньше <code>MIN_CREDITS_REMAINING_USD = 5</code> долларов или от дневного лимита осталось меньше <code>MIN_DAILY_BUDGET_REMAINING_USD = 0,5</code>; без ключа или получателей не работает</td>
+<td>Предупреждает всех <code>admin_user_ids</code> только тогда, когда на счёте нет денег (<code>ALERT_CREDITS_REMAINING_USD = 0</code>, баланс ≤ 0), или когда от дневного лимита осталось меньше <code>MIN_DAILY_BUDGET_REMAINING_USD = 0,5</code>; без ключа или получателей не работает</td>
 </tr>
 </tbody>
 </table>
@@ -3331,7 +3331,7 @@ erDiagram
 </tr>
 <tr>
 <td>Free-аллоуэнс TokenHarbor израсходован на 7-дневное окно: <code>:free</code> модели отвечают <code>429</code> до <code>reset_at</code>, а выключенные в аккаунте отдают <code>403</code></td>
-<td>Слот TokenHarbor уходит в паузу (<code>cooldown</code>), и фон идёт через платный слот <code>openrouter-processing-fallback</code>. Gate не встаёт, но расходы OpenRouter растут до конца окна</td>
+<td>Слот TokenHarbor уходит в паузу (<code>cooldown</code>), и фон идёт через платный слот <code>openrouter-processing-fallback</code>. Gate не встаёт, но расходы OpenRouter растут до конца окна. Каждый сбой слота приходит в Telegram всем <code>admin_user_ids</code>, не чаще раза в час на слот и вид ошибки (<code>src/admin_alerts.py</code>)</td>
 <td>Смотреть <code>used_pct</code> и <code>reset_at</code> через <code>GET https://tokenharbor.ai/api/cli/free-tier</code>. Платные модели аккаунта этим не затронуты</td>
 </tr>
 <tr>
