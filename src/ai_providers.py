@@ -448,7 +448,7 @@ class ProviderCascade(AIProvider):
 
     def __init__(
         self,
-        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str]],
+        providers: Sequence[tuple[str, AIProvider] | tuple[str, AIProvider, str | None]],
         logger: logging.Logger,
         *,
         cooldown_seconds: float = 900.0,
@@ -1831,11 +1831,18 @@ def ensure_provider_cascade(
     *,
     logger: logging.Logger,
     slot_name: str = "primary",
+    slot_model: str | None = None,
 ) -> ProviderCascade:
-    """Ensure the provider exhibits uniform ProviderCascade error semantics for editorial callers."""
+    """Ensure the provider exhibits uniform ProviderCascade error semantics for editorial callers.
+
+    A single configured OpenRouter model is a plain provider, so callers could
+    pass their own default model and lose the configured one. ``slot_model``
+    pins the configured model into the cascade slot; an existing cascade keeps
+    its own per-slot models.
+    """
     if isinstance(provider, ProviderCascade):
         return provider
-    return ProviderCascade([(slot_name, provider)], logger)
+    return ProviderCascade([(slot_name, provider, slot_model)], logger)
 
 
 def apply_reasoning_settings(

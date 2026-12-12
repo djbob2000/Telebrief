@@ -702,8 +702,19 @@ class ArticleGenerator:
             reasoning_effort=config.settings.reasoning_effort,
             cascade_slot_timeout_cap=config.settings.article.editorial_api_timeout,
         )
+        # A single configured OpenRouter model arrives as a plain provider, and
+        # editorial callers pass their own default model. Pin the configured
+        # model into the cascade slot so the writer keeps using it.
+        editorial_slot_model = (
+            config.openrouter_model
+            if config.settings.ai_provider in ("openrouter", "orcarouter")
+            else None
+        )
         self.provider: AIProvider = ensure_provider_cascade(
-            raw_provider, logger=logger, slot_name=config.settings.ai_provider
+            raw_provider,
+            logger=logger,
+            slot_name=config.settings.ai_provider,
+            slot_model=editorial_slot_model,
         )
         self.model = config.settings.ai_model
         self.output_language = config.settings.output_language
