@@ -136,6 +136,10 @@ settings:
   #   analysis_reasoning_effort: "low"
   #   triage_max_attempts_per_assignment: 2
   #   triage_singleton_recovery_enabled: true  # false: invalid Gate stories skip the single-story re-send
+  #   # Pace the background Gate backlog: after a batch with progress the next one
+  #   # waits this long. 0 keeps the chain unpaced; new material still dispatches
+  #   # a batch at once.
+  #   triage_interval_seconds: 0
   #   analysis_max_attempts_per_assignment: 2
   #   triage_excerpt_chars: 320
   #   triage_min_ignore_confidence: 0.95

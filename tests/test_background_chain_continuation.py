@@ -105,9 +105,7 @@ def wire(monkeypatch, service, targets, *, remaining, shard_count=1):
 
 def _continuations(deferred, shard_id=0):
     return [
-        c
-        for c in deferred
-        if c.get("queueing_lock") == f"authority-background-continuation:5:{shard_id}"
+        c for c in deferred if c.get("queueing_lock") == f"authority-background-queue:5:{shard_id}"
     ]
 
 

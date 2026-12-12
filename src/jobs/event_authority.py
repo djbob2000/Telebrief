@@ -253,13 +253,42 @@ async def defer_background_authority_retry(
         return
 
 
-async def _defer_background_authority_continuation(edition_id: int, shard_id: int = 0) -> None:
+def _background_triage_interval(cfg: object) -> int:
+    """Seconds the background backlog chain waits between batches; 0 means unpaced."""
+    raw = getattr(cfg, "triage_interval_seconds", 0)
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        return 0
+    return int(raw)
+
+
+def _background_batch_lock(edition_id: int, shard_id: int) -> str:
+    """Queueing lock of the one background batch that may wait for a shard."""
+    return f"authority-background-queue:{edition_id}:{shard_id}"
+
+
+def _background_batch_run_at(delay_seconds: int) -> dt.datetime | None:
+    """The instant the next background batch may start; None starts it at once."""
+    if delay_seconds <= 0:
+        return None
+    return dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=delay_seconds)
+
+
+async def _defer_background_authority_continuation(
+    edition_id: int, shard_id: int = 0, *, delay_seconds: int = 0
+) -> None:
+    """Queue the next backlog batch, waiting ``delay_seconds`` when the chain is paced.
+
+    One waiting batch per edition and shard is enough: while it waits, new work
+    and retries collapse into the same lock, so the chain keeps its pace instead
+    of growing parallel chains.
+    """
     from procrastinate.exceptions import AlreadyEnqueued
 
     try:
         await process_background_authority_batch.configure(
             priority=BACKGROUND_AUTHORITY_PRIORITY,
-            queueing_lock=f"authority-background-continuation:{edition_id}:{shard_id}",
+            schedule_at=_background_batch_run_at(delay_seconds),
+            queueing_lock=_background_batch_lock(edition_id, shard_id),
         ).defer_async(edition_id=edition_id, shard_id=shard_id)
     except AlreadyEnqueued:
         return
@@ -328,7 +357,9 @@ async def process_background_authority_batch(edition_id: int, shard_id: int = 0)
         )
         if remaining:
             remaining_after = len(remaining)
-            await _defer_background_authority_continuation(edition_id, shard_id)
+            await _defer_background_authority_continuation(
+                edition_id, shard_id, delay_seconds=_background_triage_interval(cfg)
+            )
             continuation_enqueued = True
         else:
             remaining_after = 0
@@ -377,6 +408,8 @@ async def request_background_authority_dispatch(edition_id: int) -> None:
     lock="authority-background-dispatch:{edition_id}",
 )
 async def dispatch_background_authority(edition_id: int) -> None:
+    from procrastinate.exceptions import AlreadyEnqueued
+
     runtime = get_runtime()
     config = getattr(runtime, "config", None) or load_config()
     cfg = getattr(config.settings, "event_pipeline", None)
@@ -385,11 +418,17 @@ async def dispatch_background_authority(edition_id: int) -> None:
     targets = await _load_background_targets(edition_id, limit=1)
     if not targets:
         return
+    delay_seconds = _background_triage_interval(cfg)
     shard_count = getattr(cfg, "authority_shard_count", 1)
     for shard_id in range(shard_count):
-        await process_background_authority_batch.configure(
-            priority=BACKGROUND_AUTHORITY_PRIORITY,
-        ).defer_async(edition_id=edition_id, shard_id=shard_id)
+        try:
+            await process_background_authority_batch.configure(
+                priority=BACKGROUND_AUTHORITY_PRIORITY,
+                schedule_at=_background_batch_run_at(delay_seconds),
+                queueing_lock=_background_batch_lock(edition_id, shard_id),
+            ).defer_async(edition_id=edition_id, shard_id=shard_id)
+        except AlreadyEnqueued:
+            continue
 
 
 @procrastinate_app.task(

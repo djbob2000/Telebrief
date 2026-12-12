@@ -157,6 +157,10 @@ class EventPipelineConfig:
     authority_shard_count: int = 1
     triage_max_input_chars: int = 48_000
     triage_split_max_extra_calls_per_cycle: int = 8
+    # Pace the background backlog chain: after a batch that made progress, the next
+    # one waits this long instead of starting immediately. 0 keeps the chain
+    # unpaced. New material still dispatches a batch at once.
+    triage_interval_seconds: int = 0
     # Re-send each invalid story alone within the same cycle. Off: invalid stories
     # go straight to the ordinary batch retry (no extra single-story call).
     triage_singleton_recovery_enabled: bool = True

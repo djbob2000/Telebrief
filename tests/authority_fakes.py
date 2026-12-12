@@ -120,6 +120,7 @@ def config_namespace(*, singleton_enabled: bool = True) -> SimpleNamespace:
         triage_max_output_tokens=4_096,
         triage_split_max_extra_calls_per_cycle=8,
         triage_singleton_recovery_enabled=singleton_enabled,
+        triage_interval_seconds=0,
         triage_max_attempts_per_assignment=2,
         provider_retry_backoff_seconds=BACKOFF_SECONDS,
         provider_retry_backoff_max_seconds=3600,
