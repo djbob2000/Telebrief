@@ -27,6 +27,29 @@ _QUOTED_SPAN_RE = re.compile(r"(«[^«»]*»|\"[^\"]*\"|“[^”]*”|„[^“�
 _NAME_WORD_RE = re.compile(r"^(?:[A-ZА-ЯЁЇІЄҐ][\w'’-]*|\d[\w-]*)$")
 
 
+# A street word before a name sets the case of a feminine adjective name.
+_STREET_WORD_RE = r"(?P<street>[Уу]лиц(?P<case>ей|а|ы|е|у))\s+"
+_STREET_PREPOSITION_RE = r"(?P<prep>(?<!\w)(?:[Нн]а|[Вв]|[Пп]о|[Сс]о?|[Уу]|[Дд]о|[Оо]т|[Вв]озле|[Оо]коло|[Вв]доль|[Зз]а))\s+"
+_ADJECTIVE_ENDINGS = ("ая", "ой", "ую")
+
+
+@dataclass(frozen=True)
+class StreetNameUnification:
+    """One street with several names in use; reader text keeps one of them.
+
+    ``stem`` is the reader name as a feminine adjective stem («Центральн»).
+    ``adjective_variants`` are other adjective stems of the same street
+    («Тверск»): they keep their ending. ``indeclinable_variants`` («Карла Маркса»)
+    take the case from the word «улица» or a preposition before them, and stay
+    unchanged when neither is present.
+    """
+
+    stem: str
+    adjective_patterns: tuple[re.Pattern[str], ...]
+    indeclinable_patterns: tuple[re.Pattern[str], ...]
+    duplicate_pattern: re.Pattern[str]
+
+
 @dataclass(frozen=True)
 class EditionTerm:
     variant: str
@@ -66,25 +89,117 @@ def parse_edition_terminology(items: Any) -> tuple[EditionTerm, ...]:
     return tuple(sorted(terms, key=lambda term: len(term.variant), reverse=True))
 
 
-@lru_cache(maxsize=16)
-def load_edition_terminology(edition_slug: str) -> tuple[EditionTerm, ...]:
-    """Load the checked-in profile's terminology for one edition slug."""
+def _name_pattern(name: str) -> str:
+    return r"\s*".join(re.escape(part) for part in name.split())
+
+
+def parse_street_name_unification(items: Any) -> tuple[StreetNameUnification, ...]:
+    """Parse profile entries; malformed entries are ignored rather than applied."""
+    if not isinstance(items, list):
+        return ()
+    streets: list[StreetNameUnification] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        stem = str(item.get("stem") or "").strip()
+        if not _TERM_RE.fullmatch(stem) or not stem[:1].isupper():
+            continue
+        adjectives = [
+            str(value).strip()
+            for value in item.get("adjective_variants") or ()
+            if _TERM_RE.fullmatch(str(value).strip()) and str(value).strip()[:1].isupper()
+        ]
+        indeclinables = [
+            str(value).strip()
+            for value in item.get("indeclinable_variants") or ()
+            if str(value).strip()[:1].isupper()
+        ]
+        if not adjectives and not indeclinables:
+            continue
+        endings = "|".join(_ADJECTIVE_ENDINGS)
+        streets.append(
+            StreetNameUnification(
+                stem=stem,
+                adjective_patterns=tuple(
+                    re.compile(r"(?<!\w)" + re.escape(variant) + rf"({endings})(?!\w)")
+                    for variant in adjectives
+                ),
+                indeclinable_patterns=tuple(
+                    re.compile(
+                        rf"(?:{_STREET_WORD_RE}|{_STREET_PREPOSITION_RE})"
+                        + _name_pattern(variant)
+                        + r"(?![\w.])"
+                    )
+                    for variant in sorted(indeclinables, key=len, reverse=True)
+                ),
+                # «улице Центральной (Центральной)» after a variant was rewritten.
+                duplicate_pattern=re.compile(
+                    rf"(?<!\w)({re.escape(stem)}(?:{endings}))\s*\(\s*(?:улиц\w*\s+)?"
+                    rf"{re.escape(stem)}(?:{endings})\s*\)"
+                ),
+            )
+        )
+    return tuple(streets)
+
+
+def _unify_street(street: StreetNameUnification, text: str) -> str:
+    for pattern in street.adjective_patterns:
+        text = pattern.sub(lambda match: street.stem + match.group(1), text)
+
+    def indeclinable(match: re.Match[str]) -> str:
+        case = match.group("case")
+        ending = {"а": "ая", "у": "ую"}.get(case or "", "ой")
+        prefix = match.group("street") or match.group("prep")
+        return f"{prefix} {street.stem}{ending}"
+
+    for pattern in street.indeclinable_patterns:
+        text = pattern.sub(indeclinable, text)
+    return street.duplicate_pattern.sub(lambda match: match.group(1), text)
+
+
+def apply_street_name_unification(text: str, streets: tuple[StreetNameUnification, ...]) -> str:
+    """Give each multi-name street one reader name outside direct quotes."""
+    if not text or not streets:
+        return text
+    parts = _QUOTED_SPAN_RE.split(text)
+    for index, part in enumerate(parts):
+        if index % 2:
+            continue
+        for street in streets:
+            part = _unify_street(street, part)
+        parts[index] = part
+    return "".join(parts)
+
+
+def _load_geography(edition_slug: str) -> dict[str, Any]:
     slug = (edition_slug or "").strip()
     if not _SLUG_RE.fullmatch(slug):
-        return ()
+        return {}
     path = Path("data/city_profiles") / f"{slug}.yaml"
     try:
         with open(path, encoding="utf-8") as handle:
             profile = yaml.safe_load(handle) or {}
     except (OSError, yaml.YAMLError):
-        return ()
+        return {}
     if not isinstance(profile, dict):
-        return ()
+        return {}
     stable = profile.get("stable_context")
     geography = stable.get("geography") if isinstance(stable, dict) else None
-    if not isinstance(geography, dict):
-        return ()
-    return parse_edition_terminology(geography.get("terminology"))
+    return geography if isinstance(geography, dict) else {}
+
+
+@lru_cache(maxsize=16)
+def load_street_name_unification(edition_slug: str) -> tuple[StreetNameUnification, ...]:
+    """Load the checked-in profile's multi-name streets for one edition slug."""
+    return parse_street_name_unification(
+        _load_geography(edition_slug).get("street_name_unification")
+    )
+
+
+@lru_cache(maxsize=16)
+def load_edition_terminology(edition_slug: str) -> tuple[EditionTerm, ...]:
+    """Load the checked-in profile's terminology for one edition slug."""
+    return parse_edition_terminology(_load_geography(edition_slug).get("terminology"))
 
 
 def _replace_term(term: EditionTerm, text: str) -> str:
@@ -122,8 +237,13 @@ def apply_edition_terminology(text: str, terms: tuple[EditionTerm, ...]) -> str:
 
 
 def standardize_edition_terminology(text: str, edition_slug: str) -> str:
-    """Apply the edition's declared canonical spellings to reader-facing text."""
-    return apply_edition_terminology(text, load_edition_terminology(edition_slug))
+    """Apply the edition's declared canonical spellings to reader-facing text.
+
+    A street with several names in use (an old and a new name) also gets one
+    reader name, so that one item never reads as two different streets.
+    """
+    text = apply_edition_terminology(text, load_edition_terminology(edition_slug))
+    return apply_street_name_unification(text, load_street_name_unification(edition_slug))
 
 
 def canonical_term_fields(edition_slug: str, text: str) -> list[str]:

@@ -290,7 +290,7 @@ The writer must never invent or silently upgrade:
 
 A community report may be published as a community report. It must not be rewritten as an official or established fact unless the evidence supports that upgrade.
 
-Recognized street aliases (e.g. Центральная = Карла Маркса = Тверская; Горбенко = Лютеранская) describe the same physical street; the writer must unify them rather than asserting mutually contradictory availability schedules for the same street in consecutive sentences.
+Recognized street aliases (e.g. Центральная = Карла Маркса = Тверская; Горбенко = Лютеранская) describe the same physical street; the writer must unify them rather than asserting mutually contradictory availability schedules for the same street in consecutive sentences. A profile lists such streets under `stable_context.geography.street_name_unification`; the digest sanitizer and article preparation then give the street one reader name outside direct quotes, taking the case from «улица» or a preposition before it (`src/domain/edition_terminology.py`).
 
 ### Direct quotes
 
@@ -596,6 +596,10 @@ Service availability truth is unified in `EvidenceItemPayload.service_state: Ser
 ### Lit windows vs fire
 
 In residents' messages, "горит/горят" said of windows, apartment blocks, a street or a district usually means that the electric light is on there. Gate and Rich Analysis receive this rule (`LIT_WINDOWS_VS_FIRE_RULES`), and the service taxonomy treats lit-up windows or apartment blocks as a power marker (`reports_lit_buildings`). A payload that names a fire when its sources only say "горит", with no fire word, strike, or burning object in any source, reply parent, or same-message text, is a misread extraction (`unsupported_fire_reading`): Gate routes it to bounded recovery and Rich Analysis keeps the Gate brief. "Горит трава", "горит дом" and "прилёт, всё горит" keep their fire reading.
+
+### Self-contained PUBLISH evidence
+
+The digest reads only PUBLISH evidence items. Each one must make sense on its own: it keeps what happened or what a figure measures, the cause the source gives, and who says it. Gate and Rich Analysis must not move the cause, subject or attribution into a CONTEXT item and leave a bare figure in PUBLISH. Each place keeps its own state and source name: in «не могут проехать по А. Б закрыта» the closed street is Б, and a named closed street is never reduced to «улица перекрыта».
 
 ### Resident questions
 

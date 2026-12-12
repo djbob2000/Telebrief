@@ -280,3 +280,30 @@ def test_lookalike_words_do_not_reach_the_safety_rubric(topic: str, summary: str
     actual = _classify(card, _rubrics("focus", "infrastructure", "safety"))
 
     assert actual != "safety"
+
+
+def test_transport_topic_with_an_attack_as_cause_stays_in_mobility() -> None:
+    card = _card(
+        topic="Транспорт и перекрытие улицы",
+        summary=(
+            "По сообщению жителя, длинные автобусы 4 и 9 частично заменили на маленькие: "
+            "улица перекрыта после ночной атаки."
+        ),
+        category="",
+    )
+
+    actual = _classify(card, _rubrics("mobility", "safety"))
+
+    assert actual == "mobility"
+
+
+def test_attack_on_a_bus_named_in_the_topic_keeps_safety_priority() -> None:
+    card = _card(
+        topic="Атака дрона на автобус на Мелитопольском шоссе",
+        summary="По сообщению жителя, дрон атаковал рейсовый автобус.",
+        category="",
+    )
+
+    actual = _classify(card, _rubrics("mobility", "safety"))
+
+    assert actual == "safety"

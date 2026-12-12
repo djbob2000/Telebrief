@@ -223,8 +223,21 @@ class DigestRubricClassifier:
             matched_method = "legacy_hint"
             c_text = f"{card.topic} {card.summary}"
 
+            # A story whose own topic is transport stays in the transport rubric
+            # when only its summary names an attack or a blast as the cause
+            # ("автобусы заменили: улица закрыта после ночной атаки").
+            c_topic = card.topic or ""
+            topic_transport_rid = (
+                next((rid for rid in ("mobility", "transport") if rid in known_rubric_ids), None)
+                if "transport" in detect_service_families(c_topic)
+                and not _SAFETY_PRIORITY_RE.search(c_topic)
+                else None
+            )
+            if topic_transport_rid:
+                matched_rid = topic_transport_rid
+                matched_method = "transport_topic"
             # Safety and strike events take priority over vehicle/transport mentions
-            if (
+            elif (
                 _SAFETY_PRIORITY_RE.search(c_text)
                 or (
                     re.search(r"\bэкватор\w*\b", c_text, re.IGNORECASE)
