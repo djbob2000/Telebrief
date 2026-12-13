@@ -144,3 +144,26 @@ def test_tokenharbor_stays_first_on_every_background_call(monkeypatch):
     orders = [[slot[0] for slot in provider._ordered_available_slots()[0]] for _ in range(4)]
 
     assert orders == [["tokenharbor-processing", "openrouter-processing-fallback"]] * 4
+
+
+def test_key_and_gateway_model_alone_do_not_start_the_background_slot(monkeypatch):
+    """An empty TOKENHARBOR_PROCESSING_MODEL means no TokenHarbor slot.
+
+    The gateway model variable must not be reused as the background model, so a
+    leftover key and model cannot switch the free gateway back on.
+    """
+    monkeypatch.setenv("AI_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-paid")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-6-luna")
+    monkeypatch.setenv("OPENROUTER_PROCESSING_MODEL", "openrouter/free")
+    monkeypatch.setenv("TOKENHARBOR_API_KEY", "thk_test")
+    monkeypatch.setenv("TOKENHARBOR_MODEL", TH_MODEL)
+    monkeypatch.delenv("TOKENHARBOR_PROCESSING_MODEL", raising=False)
+    config = load_config("config.yaml")
+    ProviderCascade.reset_global_state()
+
+    provider = resolve_processing_provider(SimpleNamespace(), config, logging.getLogger("test"))
+
+    assert config.tokenharbor_processing_model == ""
+    assert [slot[0] for slot in provider.providers] == ["openrouter-processing"]
+    assert [slot[2] for slot in provider.providers] == ["openrouter/free"]

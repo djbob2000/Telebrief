@@ -116,9 +116,9 @@ def _load_and_validate_env_vars(
         os.getenv("TOKENHARBOR_BASE_URL") or "https://tokenharbor.ai/v1"
     ).strip()
     tokenharbor_model = (os.getenv("TOKENHARBOR_MODEL") or "").strip()
-    tokenharbor_processing_model = (
-        os.getenv("TOKENHARBOR_PROCESSING_MODEL") or tokenharbor_model
-    ).strip()
+    # Empty means no TokenHarbor background slot. The gateway model is never
+    # reused here, so a leftover key and model cannot switch the gateway back on.
+    tokenharbor_processing_model = (os.getenv("TOKENHARBOR_PROCESSING_MODEL") or "").strip()
     if ai_provider == "orcarouter":
         # OrcaRouter speaks the OpenRouter protocol, so one client serves both
         # routers: its key, base URL and models take the OpenRouter fields.
@@ -138,7 +138,7 @@ def _load_and_validate_env_vars(
             openrouter_models = [tokenharbor_model]
             openrouter_model = tokenharbor_model
             openrouter_model_2 = ""
-        openrouter_processing_model = tokenharbor_processing_model
+        openrouter_processing_model = tokenharbor_processing_model or tokenharbor_model
     log_level = os.getenv("LOG_LEVEL", "INFO")
 
     missing_vars = []
