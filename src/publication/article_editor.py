@@ -493,6 +493,65 @@ def _trim_unsupported_sentences(
     return replace(draft, sections=tuple(new_sections), word_count=word_count), trimmed
 
 
+def _backstop_skip_reasons(
+    draft: StructuredArticleDraft,
+    validation: ArticleValidationResult,
+    trimmed_units: Mapping[str, int] | None = None,
+) -> list[str]:
+    """Explain why the sentence backstop left each blocking finding unresolved.
+
+    Diagnostic only, mirroring the locator in `_trim_unsupported_sentences`. Each entry
+    is ``CODE:UNIT=reason`` built from allowlisted reason codes and unit IDs; it never
+    carries prose from the candidate. Findings on units the backstop already trimmed
+    are skipped.
+    """
+    paragraphs: dict[str, ArticleParagraph] = {}
+    headings: dict[str, ArticleSection] = {}
+    paragraph_index = 0
+    for section_index, section in enumerate(draft.sections, start=1):
+        headings[f"H{section_index:03d}"] = section
+        for paragraph in section.paragraphs:
+            paragraph_index += 1
+            paragraphs[f"P{paragraph_index:03d}"] = paragraph
+
+    reasons: set[str] = set()
+    for issue in validation.issues:
+        if not issue.blocking or (trimmed_units and issue.unit_id in trimmed_units):
+            continue
+        if issue.code == "PHANTOM_HEADING_TOPIC":
+            reason = (
+                "heading_no_phantom_clause" if issue.unit_id in headings else "unit_not_heading"
+            )
+        elif issue.code not in _SENTENCE_TRIM_CODES:
+            reason = "code_not_trimmable"
+        elif issue.unit_id not in paragraphs:
+            reason = "unit_not_paragraph"
+        else:
+            probes = (
+                [issue.claim_text]
+                if issue.claim_text
+                else [claim.raw for claim in issue.unsupported_claims]
+            )
+            paragraph = paragraphs[issue.unit_id]
+            sentences = _split_sentences_safe(paragraph.text) or [paragraph.text]
+            matched = {
+                index
+                for probe in probes
+                if (index := _flagged_sentence_index(probe, sentences)) is not None
+            }
+            if not probes:
+                reason = "probe_missing"
+            elif not matched:
+                reason = "probe_no_sentence_match"
+            elif len(matched) >= len(sentences):
+                # Removing every flagged sentence would empty the paragraph, which the backstop never does.
+                reason = "paragraph_would_empty"
+            else:
+                reason = "other"
+        reasons.add(f"{issue.code}:{issue.unit_id}={reason}")
+    return sorted(reasons)
+
+
 def _read_only_article(draft: StructuredArticleDraft) -> dict[str, Any]:
     """Return the complete draft keyed by the same positional unit IDs the editor edits."""
     sections: list[dict[str, Any]] = []
@@ -2031,11 +2090,12 @@ class ArticleEditor:
                 break
 
         trim_outcome = _trim_unsupported_sentences(current_draft, current_val)
-        if trim_outcome is None:
-            if blocking_summary := _blocking_summary(current_val.issues):
-                logger.info(
-                    "ArticleEditor sentence backstop found no clause for: %s", blocking_summary
-                )
+        if skip_reasons := _backstop_skip_reasons(
+            current_draft,
+            current_val,
+            trim_outcome[1] if trim_outcome is not None else None,
+        ):
+            logger.info("ArticleEditor sentence backstop skipped: %s", ", ".join(skip_reasons))
         if trim_outcome is not None:
             # Deterministic backstop: accept the trimmed draft only when the complete
             # candidate passes every blocking check; otherwise keep the exact prior checkpoint.
