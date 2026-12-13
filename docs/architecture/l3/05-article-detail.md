@@ -111,7 +111,7 @@ Backstop одного предложения (`_SENTENCE_TRIM_CODES`) снима
 | Вызовы редактора | 2 (настройка 3 ограничивается двумя) | `min(article_editor_max_attempts, 2)` |
 | Ответ автора | до 131 072 токенов | `article.editorial_writer_max_output_tokens` |
 | Ответ редактора | до 32 768 токенов | `ArticleEditor.max_output_tokens` |
-| Досье | 999 999 символов | `article_writer_context.py` |
+| Досье | 1 966 080 символов: (1 048 576 токенов окна − 65 536 токенов ответа) × 2 символа на токен | `article_writer_context.py` |
 | Пакеты опор редактора | 64 пакета, 32 000 символов всего, 4 000 на пакет | `_MAX_EDITOR_SUPPORTS`, `_MAX_EDITOR_SUPPORT_CONTEXT_CHARS`, `_MAX_EDITOR_SUPPORT_PACKET_CHARS` |
 | Слова | мягкая цель до `min(article_max_words, hard_max_words)`, сейчас 2400 | `publication_editorial.article_max_words`, `article_length.py` |
 | Разделы | до 8 | `publication_editorial.article_max_sections` |

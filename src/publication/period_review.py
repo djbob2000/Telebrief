@@ -63,7 +63,7 @@ DETAILS_BY_DEPTH: dict[str, int] = {"DEVELOP": 2, "WEAVE": 1, "BRIEF": 0}
 TRAJECTORY_CHARS: dict[str, int] = {"DEVELOP": 900, "WEAVE": 400, "BRIEF": 0}
 REFS_PER_FACT = 3
 # Estimated writer material (fact + source text plus packet overhead). The
-# dossier keeps its own 999,999-character ceiling; this budget keeps a review
+# dossier keeps its own character budget (ARTICLE_WRITER_CONTEXT_MAX_CHARS); this budget keeps a review
 # well inside it by trimming the lowest-ranked storylines' facts first.
 MATERIAL_CHAR_BUDGET = 520_000
 _REF_OVERHEAD_CHARS = 250

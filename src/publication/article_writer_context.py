@@ -37,11 +37,18 @@ _SUPPORT_STORY_ID_RE = re.compile(r"story:(?:[^:]+|\d+)")
 # coherent article response.  The complete ArticleEditorialContext remains
 # available to deterministic validation; this is only the prompt projection.
 # The configured primary and fallback writer models each advertise a
-# 1,048,576-token context window. This is a character ceiling, not a token
-# estimate: the provider remains the authority on tokenized request fit. Keep
-# the existing completion ceiling and fail explicitly if the complete dossier
-# exceeds this character budget.
-ARTICLE_WRITER_CONTEXT_MAX_CHARS = 999_999
+# 1,048,576-token context window. The character budget is derived from that
+# window: the completion allowance is subtracted, then 2 characters per token
+# is assumed, which is well below the measured rate for Russian text (2026-12-13
+# run 464: 1,031,017 prompt characters = 349,722 prompt tokens, about 2.95
+# characters per token). The provider remains the authority on tokenized fit.
+# Fail explicitly if the complete dossier exceeds this budget.
+ARTICLE_WRITER_CONTEXT_WINDOW_TOKENS = 1_048_576
+ARTICLE_WRITER_COMPLETION_TOKENS = 65_536
+ARTICLE_WRITER_MIN_CHARS_PER_TOKEN = 2
+ARTICLE_WRITER_CONTEXT_MAX_CHARS = (
+    ARTICLE_WRITER_CONTEXT_WINDOW_TOKENS - ARTICLE_WRITER_COMPLETION_TOKENS
+) * ARTICLE_WRITER_MIN_CHARS_PER_TOKEN
 ARTICLE_WRITER_CONTEXT_VERSION = "event-article-context-v7-speaker-send-time"
 _SUPPORT_FACT_MAX_CHARS = 900
 _SUPPORT_SOURCE_MAX_CHARS = 1_800
