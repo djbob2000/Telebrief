@@ -223,6 +223,7 @@
 <li><a href="#adr-0012">ADR-0012: Сбор круглосуточно, Gate раз в час</a></li>
 <li><a href="#adr-0014">ADR-0014: Фон на TokenHarbor, выпуск на платном OpenRouter</a></li>
 <li><a href="#adr-0015">ADR-0015: Вырожденный ответ модели не исчерпывает сюжет</a></li>
+<li><a href="#adr-0016">ADR-0016: Фоновый Gate без паузы, обрезанный ответ делится по одному сюжету</a></li>
 </ul>
 </div>
         </nav>
@@ -1635,7 +1636,7 @@ sequenceDiagram
 <tr>
 <td><code>periodic_background_authority_dispatch</code></td>
 <td>в 0 минут каждого 5-го часа</td>
-<td>Фоновый Gate для накопившихся сюжетов; следующая пачка — через <code>triage_interval_seconds = 3600</code></td>
+<td>Фоновый Gate для накопившихся сюжетов; пауза между пачками — <code>triage_interval_seconds</code>, сейчас <code>0</code> (<a href="#adr-0016">ADR-0016</a>)</td>
 </tr>
 <tr>
 <td><code>publication-failure-notification-redrive</code></td>
@@ -1720,8 +1721,11 @@ sequenceDiagram
     Proc-&gt;&gt;DB: mark_succeeded, сюжеты помечены dirty
     Gate-&gt;&gt;DB: выбрать dirty сюжеты, собрать CHAT TIMELINE
     Gate-&gt;&gt;LLM: Gate-пачка до triage_batch_size сюжетов
-    opt ответ пустой, обрезан или не читается как JSON
+    opt ответ пустой или не читается как JSON
         Gate-&gt;&gt;LLM: переспрос на том же слоте, до envelope_retries раз
+    end
+    opt ответ обрезан на лимите токенов (finish_reason=length)
+        Gate-&gt;&gt;LLM: без переспроса: каждый сюжет пачки отдельным вызовом
     end
     alt context_size или other
         Gate-&gt;&gt;LLM: деление пачки пополам, одиночное восстановление
@@ -1741,7 +1745,7 @@ sequenceDiagram
 <li><strong>Сбор:</strong> <code>scan_source(source_id, trigger)</code> в очереди <code>collection</code>. Перед выпуском — от <code>PublicationOrchestrator</code> с триггером <code>PRE_PUBLISH</code> и приоритетом <code>PRE_PUBLISH_PRIORITY = 100</code>. Плановый опрос <code>dispatch_due_sources</code> (интервал по умолчанию <code>DEFAULT_INTERVAL_MINUTES = 45</code> или <code>daily_times</code> источника) работает, когда <code>settings.periodic_ingestion_enabled: true</code>; в <code>config.yaml</code> сбор включён, интервал — <code>collection.telegram_interval_minutes = 45</code>.</li>
 <li><strong>Обработка:</strong> <code>process_event_revisions(revision_ids)</code> ставит <code>IngestionService</code> в той же транзакции, что и ревизии, пачками по <code>revision_processing_batch_size = 50</code>. Страховка — <code>requeue_unfinished_revisions</code> каждые 10 минут: ревизии старше <code>RECOVERY_RETRY_AFTER_SECONDS = 600</code>, до <code>RECOVERY_MAX_REVISIONS_PER_SWEEP = 500</code> за проход. Берётся самый свежий хвост, но в очередь он ставится от старых к новым и вместе с незавершёнными родительскими сообщениями цепочек ответов — чтобы короткий ответ при кластеризации нашёл сюжет родителя.</li>
 <li><strong>Gate перед выпуском:</strong> заявка, у которой есть сюжеты без актуального решения, ставит <code>process_publication_authority_gap(intent_id)</code> с приоритетом <code>PUBLICATION_AUTHORITY_PRIORITY = 100</code>; он раскладывает работу на <code>process_publication_authority_batch</code> в очереди <code>authority</code>.</li>
-<li><strong>Gate в фоне:</strong> <code>periodic_background_authority_dispatch</code> (cron <code>0 */5 * * *</code>) → <code>dispatch_background_authority</code> → <code>process_background_authority_batch</code> с приоритетом <code>-10</code>. Требует <code>event_pipeline.background_authority_enabled: true</code>. Цепочка идёт с паузой: после пачки с прогрессом следующая ставится на <code>event_pipeline.triage_interval_seconds = 3600</code>, поэтому фоновая цепочка разбирает до 10 сюжетов в час, а не залпом (<a href="#adr-0012">ADR-0012</a>). Пачка по новой работе ставится через тот же замок и тоже ждёт паузы, поэтому залпа нет. Шард один (<code>authority_shard_count = 1</code>), вызовы идут по одному. Ожидающая пачка одна на шард: замок <code>authority-background-queue</code> не даёт открыть вторую цепочку. Повтор (<code>defer_background_authority_retry</code>) держит свой замок: пока он ждёт, цепочек может быть две.</li>
+<li><strong>Gate в фоне:</strong> <code>periodic_background_authority_dispatch</code> (cron <code>0 */5 * * *</code>) → <code>dispatch_background_authority</code> → <code>process_background_authority_batch</code> с приоритетом <code>-10</code>. Требует <code>event_pipeline.background_authority_enabled: true</code>. Пауза между пачками задаётся <code>event_pipeline.triage_interval_seconds</code>. С 2026-12-13 она равна <code>0</code>: следующая пачка ставится сразу после пачки с прогрессом, без паузы (<a href="#adr-0016">ADR-0016</a>; прежняя пауза в час — <a href="#adr-0012">ADR-0012</a>). Пачка по новой работе ставится через тот же замок <code>authority-background-queue</code>. Шард один (<code>authority_shard_count = 1</code>), вызовы идут по одному. Ожидающая пачка одна на шард: замок <code>authority-background-queue</code> не даёт открыть вторую цепочку. Повтор (<code>defer_background_authority_retry</code>) держит свой замок: пока он ждёт, цепочек может быть две.</li>
 <li><strong>Rich Analysis:</strong> <code>periodic_event_enrichment_dispatch</code> каждые 5 минут ставит <code>process_event_enrichment(story_id, assignment_id)</code> для сюжетов с <code>retention = KEEP</code>, <code>enrichment = ANALYZE</code>, <code>scope_class ∈ {LOCAL, DIRECT_IMPACT}</code> и непросроченным повтором, не больше <code>rich_analysis_max_calls_per_cycle = 40</code> за цикл.</li>
 </ul>
 <h3>Input (Входные данные и контракты)</h3>
@@ -1759,7 +1763,7 @@ sequenceDiagram
 <li><strong>Объявление целиком.</strong> Фрагментер сначала проверяет сообщение целиком (<code>classify_message_classified</code>): если это объявление о продаже или аренде — глагол предложения в начале плюс цена с валютой, телефон, «риелтор» или ссылка на вступление или бронирование, — все фрагменты сообщения получают причину отказа (<code>commercial_classified</code> или <code>private_classified</code>) и не становятся кандидатами. Гражданское сообщение сохраняет пофрагментную классификацию. Версия — <code>FRAGMENTER_VERSION</code> (см. «Версии логики»).</li>
 <li><strong>Кеш эмбеддингов.</strong> <code>fragment_embedding_vectors</code> уникальна по <code>(normalized_hash, model, dimensions)</code>: одинаковый текст в разных сообщениях отправляется провайдеру один раз. Текущая модель — <code>qwen/qwen3-embedding-8b:floor</code>, 1536 измерений, провайдер <code>openrouter</code> (секция <code>embedding</code> в <code>config.yaml</code>).</li>
 <li><strong>Кластеризация.</strong> Векторы нормализуются (L2). Кандидаты — сюжеты издания с активностью за <code>active_window_hours = 72</code>, не больше <code>max_cluster_candidates = 20</code> (поиск по индексу кластеров в памяти воркера, запасной путь — запрос к БД). Присоединение при косинусной близости <code>≥ join_similarity = 0.84</code>, центроид пересчитывается инкрементально. «Тонкий» фрагмент (не больше <code>thin_fragment_max_content_words = 2</code> значимых слов) присоединяется только по ответу (<code>reply_join</code>, центроид не меняется), по почти дословному совпадению или к сюжету с соседним сообщением того же чата.</li>
-<li><strong>Gate-пачки.</strong> До <code>triage_batch_size = 10</code> сюжетов (валидатор не пускает больше 10) и до <code>triage_max_input_chars = 48000</code> символов. При ошибках <code>context_size</code> и <code>other</code> пачка делится пополам (<code>_should_split_gate</code>, <code>_GATE_SPLIT_ERROR_KINDS</code>), не больше <code>triage_split_max_extra_calls_per_cycle = 8</code> дополнительных вызовов за цикл; сюжет, пропущенный в ответе, переотправляется один. Сюжет, отклонённый с <code>unsupported_publish_extraction</code>, один не переотправляется (<code>SINGLETON_UNRECOVERABLE_REASONS</code>, <code>src/processing/event_authority.py</code>): отклонила детерминированная проверка, и на том же входе она отклонит снова; сюжет сразу уходит в обычный повтор с паузой. Переключатель <code>triage_singleton_recovery_enabled</code> (по умолчанию <code>true</code>) при значении <code>false</code> отключает переотправку отклонённых сюжетов по одному: они сразу уходят в обычный повтор пачкой; пропущенные в ответе сюжеты переотправляются по-прежнему. Повтор ставится в очередь на <code>next_retry_at</code> (<code>defer_background_authority_retry</code>), поэтому не ждёт новой работы. Фоновая цепочка продолжается после пачки с прогрессом (<code>triaged &gt; 0</code>), даже если часть сюжетов получила <code>invalid_response</code>: такой отказ не считается ошибкой провайдера. Ошибка провайдера (таймаут, лимит, сеть) и пачка без прогресса цепочку останавливают; её сюжеты ждут своего <code>next_retry_at</code>. Лог <code>event_first_gate_invalid_response</code> содержит <code>rejection_details</code> — коды проверок, которые перевели <code>PUBLISH</code>-свидетельства сюжета в <code>CONTEXT</code>, без текста. На одно назначение — <code>triage_max_attempts_per_assignment = 2</code> попытки, пауза <code>provider_retry_backoff_seconds = 300</code> с ростом до <code>3600</code>. Сбой аккаунта провайдера (<code>quota</code>: пустой баланс HTTP 402 или лимит запросов, <code>auth</code>: отклонённый ключ) попыткой не считается: сюжет не исчерпывается и ждёт с паузой до <code>3600</code> секунд, пока аккаунт снова не заработает (<code>ACCOUNT_LEVEL_ERROR_KINDS</code>, <code>src/processing/retry_policy.py</code>). Для <code>ProviderCascadeError</code> вид ошибки берётся из ошибок слотов (<code>dominant_kind</code>). Таймаут провайдера — <code>authority_provider_timeout_seconds = 540</code>. Вырожденный конверт — пустой <code>content</code>, обрыв на <code>finish_reason=length</code> (<code>token_budget</code>), пустой <code>content</code> без обрыва (<code>empty_completion</code>) или ответ, не читаемый как JSON, — переспрашивается на том же слоте не больше <code>envelope_retries = 2</code> раз, и только пока до конца этапа остаётся не меньше <code>envelope_retry_min_seconds = 45</code> секунд (<code>complete_json_envelope</code>, <code>src/processing/response_envelope.py</code>). Годный ответ с забракованными сюжетами не переспрашивается. Исчерпанный переспрос даёт вид <code>degenerate_envelope</code>: сюжеты пачки отложены без проверки, <code>invalid_story_ids</code> пуст, поэтому деления и поштучного восстановления нет. Вид не исчерпывает сюжет и не останавливает фоновую цепочку: повтор идёт с паузой <code>provider_retry_backoff_seconds</code>, исчерпание наступает после <code>degenerate_max_attempts = 6</code> циклов подряд (<a href="#adr-0015">ADR-0015</a>). Каждый вызов с вырожденным ответом пишет строку в <code>story_event_triage_runs</code> со <code>error_kind = degenerate_envelope</code> и <code>routed_model</code>; администраторам уходит алерт с ключом <code>degenerate-envelope:&lt;модель&gt;</code>.</li>
+<li><strong>Gate-пачки.</strong> До <code>triage_batch_size = 10</code> сюжетов (валидатор не пускает больше 10) и до <code>triage_max_input_chars = 48000</code> символов. При ошибках <code>context_size</code> и <code>other</code> пачка делится пополам (<code>_should_split_gate</code>, <code>_GATE_SPLIT_ERROR_KINDS</code>), не больше <code>triage_split_max_extra_calls_per_cycle = 8</code> дополнительных вызовов за цикл; сюжет, пропущенный в ответе, переотправляется один. Сюжет, отклонённый с <code>unsupported_publish_extraction</code>, один не переотправляется (<code>SINGLETON_UNRECOVERABLE_REASONS</code>, <code>src/processing/event_authority.py</code>): отклонила детерминированная проверка, и на том же входе она отклонит снова; сюжет сразу уходит в обычный повтор с паузой. Переключатель <code>triage_singleton_recovery_enabled</code> (по умолчанию <code>true</code>) при значении <code>false</code> отключает переотправку отклонённых сюжетов по одному: они сразу уходят в обычный повтор пачкой; пропущенные в ответе сюжеты переотправляются по-прежнему. Повтор ставится в очередь на <code>next_retry_at</code> (<code>defer_background_authority_retry</code>), поэтому не ждёт новой работы. Фоновая цепочка продолжается после пачки с прогрессом (<code>triaged &gt; 0</code>), даже если часть сюжетов получила <code>invalid_response</code>: такой отказ не считается ошибкой провайдера. Ошибка провайдера (таймаут, лимит, сеть) и пачка без прогресса цепочку останавливают; её сюжеты ждут своего <code>next_retry_at</code>. Лог <code>event_first_gate_invalid_response</code> содержит <code>rejection_details</code> — коды проверок, которые перевели <code>PUBLISH</code>-свидетельства сюжета в <code>CONTEXT</code>, без текста. На одно назначение — <code>triage_max_attempts_per_assignment = 2</code> попытки, пауза <code>provider_retry_backoff_seconds = 300</code> с ростом до <code>3600</code>. Сбой аккаунта провайдера (<code>quota</code>: пустой баланс HTTP 402 или лимит запросов, <code>auth</code>: отклонённый ключ) попыткой не считается: сюжет не исчерпывается и ждёт с паузой до <code>3600</code> секунд, пока аккаунт снова не заработает (<code>ACCOUNT_LEVEL_ERROR_KINDS</code>, <code>src/processing/retry_policy.py</code>). Для <code>ProviderCascadeError</code> вид ошибки берётся из ошибок слотов (<code>dominant_kind</code>). Таймаут провайдера — <code>authority_provider_timeout_seconds = 540</code>. Вырожденный конверт — пустой <code>content</code> (<code>empty_completion</code>) или ответ, не читаемый как JSON, — переспрашивается на том же слоте не больше <code>envelope_retries = 2</code> раз, и только пока до конца этапа остаётся не меньше <code>envelope_retry_min_seconds = 45</code> секунд (<code>complete_json_envelope</code>, <code>src/processing/response_envelope.py</code>). Ответ, обрезанный на лимите токенов (<code>finish_reason=length</code>, <code>token_budget</code>), не переспрашивается: тот же промпт воспроизводит тот же обрыв. Его сюжеты пачки получают <code>invalid_story_ids</code> с видом <code>truncated_envelope</code> и переотправляются по одному, как пропущенные в ответе; сюжет, который и поодиночке обрывается, откладывается как вид <code>degenerate_envelope</code> (<a href="#adr-0016">ADR-0016</a>). Годный ответ с забракованными сюжетами не переспрашивается. Исчерпанный переспрос пустого или нечитаемого ответа даёт вид <code>degenerate_envelope</code>: сюжеты пачки отложены без проверки, <code>invalid_story_ids</code> пуст, поэтому деления и поштучного восстановления нет. Вид не исчерпывает сюжет и не останавливает фоновую цепочку: повтор идёт с паузой <code>provider_retry_backoff_seconds</code>, исчерпание наступает после <code>degenerate_max_attempts = 6</code> циклов подряд (<a href="#adr-0015">ADR-0015</a>). Каждый вызов с вырожденным ответом пишет строку в <code>story_event_triage_runs</code> со <code>error_kind = degenerate_envelope</code> и <code>routed_model</code>; администраторам уходит алерт с ключом <code>degenerate-envelope:&lt;модель&gt;</code>.</li>
 <li><strong>Кеш решений Gate.</strong> Фоновый Gate не вызывает модель для сюжета, у которого уже есть решение для текущего назначения (<code>_lookup_cached_decisions</code>). Если такого решения нет, а предыдущее решение сюжета — <code>DROP</code>, и каждый фрагмент, пришедший после него, повторяет фрагмент, который в сюжете уже был, решение переносится на новое назначение без вызова модели (<code>_lookup_repeat_decisions</code>). Повтором считается фрагмент длиной от <code>GATE_REPEAT_REUSE_MIN_WORDS = 6</code> слов, у которого совпадают текст фрагмента, всё исходное сообщение и родитель ответа; регистр и пробелы не учитываются. Перенесённые строки записываются в обе таблицы решений с <code>run_id</code> вызова, который вынес решение, поэтому заявка видит назначение обработанным. Так не проверяются заново объявления, которые публикуют снова и снова. Короткая реплика («Свет дали»), предложение внутри другого сообщения (например, заключительная фраза нового объявления водоканала) и сюжет с прежним <code>KEEP</code> проверяются моделью. Gate перед выпуском (<code>source_cutoff_at</code>) кешем не пользуется.</li>
 <li><strong>Хронология чата.</strong> Gate получает <code>CHAT TIMELINE</code> — не цитируемый контекст. Свидетельство, которое берёт место, число или цитату только из строки хронологии, получает <code>publication_use = CONTEXT</code>; выжимка с такой деталью уходит в ограниченное восстановление (<code>context_detail_in_summary</code>).</li>
 <li><strong>Формулировки Gate.</strong> Промпт (<code>GATE_ORDINAL_AND_HEDGE_RULES</code>, <code>src/processing/gate_fidelity_rules.py</code>) требует, чтобы порядковый срок оставался порядковым («4 неделю» → «идёт четвёртая неделя», не «четыре недели») и чтобы оговорки и пересказ с чужих слов («похоже», «кажется», «по словам соседей») оставались в факте и заголовке. Правило работает только в промпте: ни дополнительного вызова модели, ни детерминированного шлюза.</li>
@@ -1843,12 +1847,12 @@ erDiagram
 </tr>
 <tr>
 <td>Пауза фонового Gate</td>
-<td>3600 с, <code>0</code> — без паузы</td>
+<td><code>0</code> — без паузы (с 2026-12-13; раньше 3600 с, <a href="#adr-0012">ADR-0012</a>)</td>
 <td><code>event_pipeline.triage_interval_seconds</code></td>
 </tr>
 <tr>
 <td>Ответ Gate</td>
-<td>до 12 288 токенов; ответ на 10 сюжетов без reasoning укладывается примерно в 4 тыс. Предел ограничивает цену зациклившегося ответа: обрезанный ответ не разбирается, и сюжеты пачки уходят на повтор</td>
+<td>до 12 288 токенов; ответ на 10 сюжетов без reasoning укладывается примерно в 4 тыс. Предел ограничивает цену зациклившегося ответа: обрезанный ответ не разбирается, и сюжеты пачки переотправляются по одному (<a href="#adr-0016">ADR-0016</a>)</td>
 <td><code>event_pipeline.triage_max_output_tokens</code></td>
 </tr>
 </tbody>
@@ -3285,9 +3289,9 @@ erDiagram
 </thead>
 <tbody>
 <tr>
-<td>Пауза фонового Gate (<code>triage_interval_seconds = 3600</code>) разбирает до 10 сюжетов в час, а публикационная пачка <code>process_publication_authority_batch</code> идёт без паузы</td>
-<td>При всплеске хвост доходит до публикационной пачки и уходит залпом перед выпуском; отложенный повтор держит свой замок, поэтому цепочек может быть две. Плотность сглажена, но суточный объём вызовов <code>RPD</code> не снижен</td>
-<td>Уменьшить паузу или ограничить публикационную пачку и повтор; решение и цифры — <a href="#adr-0012">ADR-0012</a></td>
+<td>Фоновый Gate без паузы (<code>triage_interval_seconds = 0</code>): пачки идут подряд, пока есть бэклог. Публикационная пачка <code>process_publication_authority_batch</code> идёт без паузы</td>
+<td>Бэклог и расход квоты растут быстрее; при всплеске хвост доходит до публикационной пачки и уходит залпом перед выпуском. Отложенный повтор держит свой замок, поэтому цепочек может быть две</td>
+<td>Вернуть паузу в <code>config.yaml</code> и следить за <code>quota</code> и <code>429</code> в логах; решение и условия — <a href="#adr-0016">ADR-0016</a>; прежние цифры — <a href="#adr-0012">ADR-0012</a></td>
 </tr>
 <tr>
 <td>Одна пользовательская сессия Telethon (<code>sessions/user.session</code>) для всех чатов</td>
@@ -3614,7 +3618,7 @@ erDiagram
 <tr>
 <td><a href="#adr-0012">0012</a></td>
 <td>Сбор идёт круглосуточно, фоновый Gate — с паузой в час</td>
-<td>Принято</td>
+<td>Частично заменено ADR-0016</td>
 <td>2026-12-07</td>
 </tr>
 <tr>
@@ -3626,8 +3630,14 @@ erDiagram
 <tr>
 <td><a href="#adr-0015">0015</a></td>
 <td>Вырожденный ответ модели переспрашивается и не исчерпывает сюжет</td>
-<td>Принято</td>
+<td>Принято, поправка 2026-12-13</td>
 <td>2026-12-12</td>
+</tr>
+<tr>
+<td><a href="#adr-0016">0016</a></td>
+<td>Фоновый Gate без паузы, обрезанный ответ делится по одному сюжету</td>
+<td>Принято</td>
+<td>2026-12-13</td>
 </tr>
 </tbody>
 </table>
@@ -4124,7 +4134,7 @@ erDiagram
 <section id="adr-0012" data-level="ADR">
 <div class="eyebrow">ADR · Решение 0012</div>
 <h2>ADR-0012: Сбор идёт круглосуточно, фоновый Gate — с паузой в час</h2>
-<p class="adr-meta"><span class="badge badge-ok">Принято</span> · Дата: 2026-12-07 · Касается: <a href="#l3-ingestion-detail">Сбор и обработка</a></p>
+<p class="adr-meta"><span class="badge badge-warn">Частично заменено ADR-0016</span> · Дата: 2026-12-07 · Касается: <a href="#l3-ingestion-detail">Сбор и обработка</a></p>
 <h3>Контекст и проблема</h3>
 <p>Периодический сбор был выключен (<code>settings.periodic_ingestion_enabled: false</code>). Чат читался только за 30 минут до слота: <code>PublicationOrchestrator</code> ставил сканы с триггером <code>PRE_PUBLISH</code> за <code>pre_publish_lead_minutes</code>. Вся обработка окна — вытягивание, эмбеддинги, кластеризация, Gate, Rich Analysis, отбор, выпуск — сжималась в эти полчаса.</p>
 <p>Вызовы Gate шли залпом: фоновая цепочка продолжалась сразу после каждой пачки с прогрессом. Вместе с ней упирался в провайдера и выпуск, который читает тот же пул моделей. Провайдер отвечал 429.</p>
@@ -4241,19 +4251,19 @@ erDiagram
 </ul>
 <h3>Решение</h3>
 <ul>
-<li>Ответ стадии проверяется по конверту. Конверт вырожден, если он пустой, не читается как JSON или сопровождается исключением <code>token_budget</code> или <code>empty_completion</code>. <code>complete_json_envelope</code> переспрашивает на том же слоте не больше <code>envelope_retries = 2</code> раз. Переспрос начинается, только если до конца этапа осталось не меньше <code>envelope_retry_min_seconds = 45</code> секунд.</li>
+<li>Ответ стадии проверяется по конверту. Конверт вырожден, если он пустой, не читается как JSON или сопровождается исключением <code>empty_completion</code>. <code>complete_json_envelope</code> переспрашивает на том же слоте не больше <code>envelope_retries = 2</code> раз. Переспрос начинается, только если до конца этапа осталось не меньше <code>envelope_retry_min_seconds = 45</code> секунд. Ответ, обрезанный на лимите токенов (<code>finish_reason=length</code>, <code>token_budget</code>), не переспрашивается: тот же промпт даёт тот же обрыв. Поправка от 2026-12-13: такой обрыв уходит на поштучное восстановление сюжетов, см. <a href="#adr-0016">ADR-0016</a>.</li>
 <li>Годный ответ возвращается сразу, даже если его сюжеты потом забракованы. Забракованный сюжет — это ответ модели, а не сбой.</li>
-<li>Вырожденный конверт получает вид <code>degenerate_envelope</code>. Сюжеты откладываются и не отбраковываются. Вид не исчерпывает сюжет: повтор идёт с паузой <code>provider_retry_backoff_seconds</code>. Исчерпание наступает после <code>degenerate_max_attempts = 6</code> циклов подряд (<code>decide_retry</code>). Вид не останавливает фоновую цепочку и не блокирует готовность выпуска: <code>provider_failures</code> его не считает.</li>
+<li>Вырожденный конверт получает вид <code>degenerate_envelope</code>. Сюжеты откладываются и не отбраковываются. Пустой или нечитаемый конверт пачку не делит. Вид не исчерпывает сюжет: повтор идёт с паузой <code>provider_retry_backoff_seconds</code>. Исчерпание наступает после <code>degenerate_max_attempts = 6</code> циклов подряд (<code>decide_retry</code>). Вид не останавливает фоновую цепочку и не блокирует готовность выпуска: <code>provider_failures</code> его не считает.</li>
 <li>Каждый вызов с вырожденным ответом пишет строку в <code>story_event_triage_runs</code> с <code>routed_model</code>. Учёт <code>llm_usage_events</code> пишет строку и для ответа без текста, потому что токены потрачены. Колонка <code>routed_model</code> хранит модель, которую выбрал роутер. Колонка <code>model</code> по-прежнему хранит запрошенное имя.</li>
 <li>Когда переспросы исчерпаны, администраторам уходит одна строка через <code>notify_admins</code> с ключом <code>degenerate-envelope:&lt;модель&gt;</code>.</li>
 <li>Rich Analysis проходит через тот же переспрос и возвращает вид <code>degenerate_envelope</code>. Алерта и счётчика у него нет.</li>
 </ul>
 <h3>Последствия</h3>
 <ul>
-<li>Вырожденный ответ стоит около 100 секунд на попытку. Три попытки подряд занимают около 300 секунд и укладываются в <code>authority_provider_timeout_seconds = 540</code>.</li>
+<li>Вырожденный ответ стоит около 100 секунд на попытку. Три попытки подряд занимают около 300 секунд и укладываются в <code>authority_provider_timeout_seconds = 540</code>. Обрыв на лимите стоит одну попытку, а не три.</li>
 <li>Переспрос не исправляет уверенно неверный ответ. Связный ответ не по схеме проходит как годный и идёт в обычную проверку Gate.</li>
 <li>Два плохих ответа подряд остаются возможны. При доле плохой модели около 15 % это примерно 2 % попыток.</li>
-<li>Пачка, которая не помещается в лимит рассуждений, раньше делилась пополам при <code>token_budget</code>. Теперь её вид <code>degenerate_envelope</code>, и деления нет. Такие пачки видны в <code>story_event_triage_runs</code> и требуют отдельного решения, если появятся.</li>
+<li>Пачка, которая не помещается в лимит ответа, после поправки от 2026-12-13 переотправляется по одному сюжету (<code>truncated_envelope</code>, <a href="#adr-0016">ADR-0016</a>). Если и одиночный сюжет обрывается, он откладывается как <code>degenerate_envelope</code> и виден в <code>story_event_triage_runs</code>.</li>
 <li><code>triage_max_output_tokens</code> остаётся 12288. Лимит можно снизить позже, если <code>routed_model</code> и время покажут, что длинные ответы не нужны.</li>
 <li>Миграция <code>0047_routed_model.sql</code> добавляет колонку в две таблицы. Старые строки получают <code>NULL</code>.</li>
 </ul>
@@ -4268,6 +4278,60 @@ erDiagram
 <li><code>src/llm_usage.py</code>, <code>src/repositories/llm_usage.py</code>, <code>migrations/0047_routed_model.sql</code>.</li>
 <li>Настройки: <code>envelope_retries</code>, <code>envelope_retry_min_seconds</code>, <code>degenerate_max_attempts</code> (<code>src/config/schemas/publication.py</code>, <code>src/config/parsers/publication.py</code>, <code>config.yaml</code>).</li>
 <li>Тесты: <code>tests/test_response_envelope.py</code>, <code>tests/test_envelope_recovery.py</code>, <code>tests/test_degenerate_authority.py</code>, <code>tests/test_degenerate_retry_policy.py</code>, <code>tests/test_routed_model_metadata.py</code>, <code>tests/test_envelope_config.py</code>.</li>
+</ul>
+</section>
+
+<section id="adr-0016" data-level="ADR">
+<div class="eyebrow">ADR · Решение 0016</div>
+<h2>ADR-0016: Фоновый Gate идёт без паузы, обрезанный ответ делится по одному сюжету</h2>
+<p class="adr-meta"><span class="badge badge-ok">Принято</span> · Дата: 2026-12-13 · Заменяет паузу из <a href="#adr-0012">ADR-0012</a> · Уточняет <a href="#adr-0015">ADR-0015</a> · Касается: <a href="#l3-ingestion-detail">Gate-пачки и переспрос</a>, <a href="#l3-risks">Риски</a></p>
+<h3>Контекст и проблема</h3>
+<p>С 12 декабря работают сразу две вещи, которые вместе съели пропускную способность Gate.</p>
+<ul>
+<li>Пауза фонового Gate <code>triage_interval_seconds = 3600</code> (<a href="#adr-0012">ADR-0012</a>). Одна пачка из 10 сюжетов в час даёт не больше 240 сюжетов в сутки.</li>
+<li>Фоновый слот идёт сначала на бесплатный шлюз TokenHarbor (<a href="#adr-0014">ADR-0014</a>). Его ответы длиннее, а квота ограничена.</li>
+</ul>
+<p>Цифры из <code>story_event_triage_runs</code>: 12 декабря Gate разобрал 714 сюжетов при 1 919 новых. 13 декабря до 14:18 UTC он разобрал 123 при 877 новых. Бэклог на 14:06 UTC был около 2 900 сюжетов, самый старый ждал 26 часов.</p>
+<p>Одна пачка 13 декабря дважды за цикл обрывалась на лимите 12 288 токенов (<code>finish_reason=length</code>). Тот же промпт при температуре 0 давал тот же обрыв. Переспрос (<a href="#adr-0015">ADR-0015</a>) тратил квоту и 4–5 минут на цикл, а одиночного разбиения не было. Пачка откладывалась целиком, и её сюжеты ждали следующего цикла без проверки.</p>
+<h3>Движущие факторы</h3>
+<ul>
+<li>Бэклог должен разбираться быстрее, чем растёт входящий поток.</li>
+<li>Пачка из 10 сюжетов остаётся базовой единицей (<a href="#adr-0010">ADR-0010</a>).</li>
+<li>Один зацикливающийся сюжет не должен задерживать остальные девять.</li>
+<li>Сюжет, который модель не оценила, не отбраковывается и не исчерпывается.</li>
+</ul>
+<h3>Рассмотренные варианты</h3>
+<ul>
+<li><strong>Оставить паузу 3600 с.</strong> Пропускная способность около 240 сюжетов в сутки при потоке около 1 500–1 900. Бэклог растёт. Не выбран.</li>
+<li><strong>Увеличить пачку до 15–20 сюжетов.</strong> <a href="#adr-0010">ADR-0010</a> уже отверг это: ошибки растут сильнее, чем экономия. Не выбран.</li>
+<li><strong>Убрать паузу (<code>triage_interval_seconds = 0</code>).</strong> Бэклог разбирается подряд. Расход квоты растёт, поэтому риск описан в <a href="#l3-risks">Рисках</a>. Выбран.</li>
+<li><strong>Переспрос обрезанного ответа с меньшим лимитом.</strong> Не решает повтор: зацикливание зависит от промпта, а не от лимита. Лимит можно снизить позже, если он станет лишним (<a href="#adr-0015">ADR-0015</a>). Не выбран.</li>
+<li><strong>Поштучное восстановление обрезанной пачки (выбрано).</strong> Пачка без переспроса делится на сюжеты. Зацикливающийся сюжет откладывается сам, остальные идут дальше.</li>
+<li><strong>Убрать бесплатный слот TokenHarbor из фона.</strong> Это отдельное решение о стоимости и качестве. В этом изменении не делается.</li>
+</ul>
+<h3>Решение</h3>
+<ul>
+<li><code>event_pipeline.triage_interval_seconds = 0</code> в <code>config.yaml</code>. Фоновая цепочка ставит следующую пачку сразу после пачки с прогрессом. Публикационная пачка по-прежнему без паузы.</li>
+<li>Ответ, обрезанный на лимите токенов (<code>finish_reason=length</code>, <code>token_budget</code>), не переспрашивается (<code>complete_json_envelope</code>). Его сюжеты пачки получают вид <code>truncated_envelope</code> и переотправляются по одному с <code>max_output_tokens</code> не больше 8 192 (<code>triage_singleton_recovery_enabled</code>, по умолчанию <code>true</code>).</li>
+<li>Сюжет, который обрывается и поодиночке, откладывается с видом <code>degenerate_envelope</code> и исчерпывается после <code>degenerate_max_attempts = 6</code> циклов, как описано в <a href="#adr-0015">ADR-0015</a>.</li>
+<li>Пустой и нечитаемый ответ переспрашивается, как и раньше.</li>
+<li>Алерт администраторам при обрыве пачки не шлётся: пачка уже разбирается по одному сюжету. Сбой поодиночке виден в <code>story_event_triage_runs</code> и в логе <code>authority_singleton_recovery</code>.</li>
+</ul>
+<h3>Последствия</h3>
+<ul>
+<li>Бэклог разбирается быстрее, но Gate делает больше вызовов в сутки. Вызовы идут пачками подряд, без равномерной паузы.</li>
+<li>Расход квоты бесплатного шлюза растёт быстрее. При <code>429</code> фон уходит на платный слот OpenRouter (<a href="#adr-0014">ADR-0014</a>). По данным 3–11 декабря Gate на платном слоте стоил $0,12–0,28 в сутки. Разовый разбор бэклога добавит к этому стоимость, которую стоит проверить по балансу.</li>
+<li>Доля кешированных токенов в <code>llm_usage_events</code> не доказывает, что пауза её снизила. Её спад начался 4 декабря, до паузы.</li>
+<li>Зацикливающийся сюжет получает до шести циклов с паузой, потом исчерпывается. Это уже действовало (<a href="#adr-0015">ADR-0015</a>) и остаётся открытым вопросом: исчерпание сюжета без решения модели противоречит контракту продукта. Нужна отдельная проверка того, какой сюжет зацикливается.</li>
+<li>Откат: вернуть <code>triage_interval_seconds: 3600</code> в <code>config.yaml</code>. Поштучное восстановление откату не требует.</li>
+</ul>
+<h3>Реализация</h3>
+<ul>
+<li><code>config.yaml</code> — <code>event_pipeline.triage_interval_seconds: 0</code>.</li>
+<li><code>src/processing/response_envelope.py</code> — <code>EnvelopeAttempt.truncated</code>, <code>EnvelopeOutcome.truncated</code>, <code>_failure_is_token_cap</code>, выход из <code>complete_json_envelope</code> без переспроса.</li>
+<li><code>src/processing/event_triage.py</code> — ветка обрыва в <code>triage_stories_batch</code> возвращает <code>invalid_story_ids</code> с видом <code>truncated_envelope</code> без алерта.</li>
+<li><code>src/processing/event_authority.py</code> — поштучное восстановление (<code>singleton_recoverable_story_ids</code>, без изменений).</li>
+<li>Тесты: <code>tests/test_envelope_recovery.py</code>, <code>tests/test_response_envelope.py</code>, <code>tests/test_degenerate_authority.py</code>.</li>
 </ul>
 </section>
       </main>

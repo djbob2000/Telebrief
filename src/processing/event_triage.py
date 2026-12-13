@@ -1367,6 +1367,26 @@ class StoryTriageService:
         if envelope.degenerate:
             last_attempt = envelope.attempts[-1] if envelope.attempts else None
             routed = last_attempt.routed_model if last_attempt is not None else None
+            if envelope.truncated:
+                # The same batch cut off at the cap again and again. The caller re-sends
+                # each Story alone, which isolates a looping Story and keeps the others.
+                self.logger.warning(
+                    "Story triage: answer cut off at the token cap (routed_model=%s); "
+                    "re-sending %d stories alone",
+                    routed or "-",
+                    len(uncached_stories),
+                )
+                return StoryGateBatchResult(
+                    results=tuple(valid_results),
+                    deferred_story_ids=tuple(s.story_id for s in uncached_stories),
+                    batch_error_kind="degenerate_envelope",
+                    prompt_hash=prompt_hash,
+                    fence_lost_story_ids=tuple(sorted(fence_lost_ids)),
+                    invalid_story_ids=tuple(s.story_id for s in uncached_stories),
+                    invalid_reasons={s.story_id: "truncated_envelope" for s in uncached_stories},
+                    envelope_retries=len(envelope.attempts) - 1,
+                    degenerate_routed_model=routed,
+                )
             self.logger.warning(
                 "Story triage: every answer degenerated (re-asks=%d, routed_model=%s); "
                 "deferring %d stories without judging them",

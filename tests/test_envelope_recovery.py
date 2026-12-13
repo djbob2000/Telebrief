@@ -98,7 +98,7 @@ def good_answer(evidence_text: str = "На Павлова свет есть.") -
 
 
 class ScriptedProvider:
-    """Each scripted step is (answer_text, routed_model) or an exception to raise."""
+    """Each scripted step is (answer_text, routed_model[, finish_reason]) or an exception."""
 
     def __init__(self, script: list[Any]) -> None:
         self.script = list(script)
@@ -111,8 +111,9 @@ class ScriptedProvider:
         if isinstance(step, BaseException):
             self.last_metadata = {}
             raise step
-        text, routed = step
-        self.last_metadata = {"routed_model": routed, "finish_reason": "stop"}
+        text, routed, *rest = step
+        finish_reason = rest[0] if rest else "stop"
+        self.last_metadata = {"routed_model": routed, "finish_reason": finish_reason}
         return text
 
 
@@ -216,13 +217,27 @@ async def test_all_degenerate_answers_defer_without_judging_or_exhausting(monkey
 
 
 @pytest.mark.asyncio
-async def test_token_cap_cut_off_is_degenerate_not_token_budget(monkeypatch, alerts):
+async def test_token_cap_cut_off_is_not_reasked_and_the_batch_is_split(monkeypatch, alerts):
     cut = failure(TokenBudgetExhaustedError("cut off at finish_reason=length"), "model/bad")
-    result, _, provider = await run_gate(monkeypatch, [cut], envelope_retries=0)
-    assert provider.calls == 1
+    result, _, provider = await run_gate(monkeypatch, [cut], envelope_retries=2)
+    assert provider.calls == 1  # the same prompt would cut off again
     assert result.batch_error_kind == "degenerate_envelope"
     assert result.deferred_story_ids == (10,)
-    assert result.invalid_story_ids == ()
+    assert result.invalid_story_ids == (10,)  # recoverable: re-sent alone by the authority
+    assert result.invalid_reasons == {10: "truncated_envelope"}
+    assert alerts == []
+
+
+@pytest.mark.asyncio
+async def test_text_cut_off_at_the_cap_is_not_reasked(monkeypatch, alerts):
+    cut_text = '{"results": [{"story_id": 10, "scope": "LOC'
+    result, _, provider = await run_gate(
+        monkeypatch, [(cut_text, "model/bad", "length"), (good_answer(), "model/good")]
+    )
+    assert provider.calls == 1
+    assert result.batch_error_kind == "degenerate_envelope"
+    assert result.invalid_story_ids == (10,)
+    assert alerts == []
 
 
 @pytest.mark.asyncio

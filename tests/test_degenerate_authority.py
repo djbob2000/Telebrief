@@ -78,3 +78,35 @@ async def test_degenerate_story_is_exhausted_only_at_the_separate_limit():
     [failure] = retries.failures
     assert failure["exhausted"] is True
     assert result.stats.newly_exhausted == 1
+
+
+def truncated_batch() -> StoryGateBatchResult:
+    return StoryGateBatchResult(
+        results=(),
+        deferred_story_ids=(STORY_ID,),
+        batch_error_kind="degenerate_envelope",
+        invalid_story_ids=(STORY_ID,),
+        invalid_reasons={STORY_ID: "truncated_envelope"},
+        degenerate_routed_model="model/bad",
+    )
+
+
+@pytest.mark.asyncio
+async def test_cut_off_batch_is_re_sent_alone_before_it_defers():
+    retries = Retries()
+    service, triage = build_service(
+        singleton_enabled=True,
+        responses=[truncated_batch(), truncated_batch()],
+        retries=retries,
+    )
+
+    result = await service.process_batch([target()], mode="background")
+
+    # The batch call, then one single-story call that gets the lower output cap.
+    assert triage.story_counts == [1, 1]
+    assert triage.max_output_tokens[1] is not None  # the single call carries a cap
+    assert result.stats.singleton_calls == 1
+    # Still cut off when alone: the Story is isolated as a durable degenerate failure.
+    assert result.stats.unresolved == 1
+    [failure] = retries.failures
+    assert failure["error_kind"] == "degenerate_envelope"

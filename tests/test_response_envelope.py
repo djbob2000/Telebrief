@@ -213,3 +213,42 @@ async def test_on_attempt_sees_every_call_in_order() -> None:
     )
     assert [a.attempt for a in seen] == [1, 2, 3]
     assert [a.kind for a in seen] == ["empty", "empty", "usable"]
+
+
+class CutOffAI:
+    """Every call returns a truncated answer and reports the token cap as its finish reason."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.last_metadata: dict[str, object] = {
+            "routed_model": "model/bad",
+            "finish_reason": "length",
+            "completion_tokens": 12288,
+        }
+
+    async def ask(self) -> str:
+        self.calls += 1
+        return '{"results": [{"story_id": 1'
+
+
+@pytest.mark.asyncio
+async def test_cut_off_answer_is_not_reasked_even_with_budget_left() -> None:
+    ai = CutOffAI()
+    outcome = await complete_json_envelope(
+        ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
+    )
+    assert ai.calls == 1
+    assert outcome.degenerate is True
+    assert outcome.truncated is True
+    assert outcome.attempts[0].truncated is True
+
+
+@pytest.mark.asyncio
+async def test_empty_answer_is_still_reasked_and_is_not_truncated() -> None:
+    ai = ScriptedAI([("", "model/bad"), (GOOD, "model/good")])
+    outcome = await complete_json_envelope(
+        ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
+    )
+    assert ai.calls == 2
+    assert outcome.truncated is False
+    assert all(not attempt.truncated for attempt in outcome.attempts)

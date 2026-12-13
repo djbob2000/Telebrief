@@ -1,10 +1,12 @@
 """Envelope check and bounded re-ask for JSON answers of background stages.
 
 A free router pool sometimes answers with no readable JSON: empty content, or a
-repetition that runs into the token cap. That says nothing about the Stories in the
-request, so the stage asks again on the same slot, a bounded number of times, and
-reports what it got. The check uses the same lenient parser as the stages, so an
-answer the stage would accept is never re-asked.
+repetition that runs into the token cap. An empty answer says nothing about the
+Stories in the request, so the stage asks again on the same slot, a bounded number
+of times, and reports what it got. A cut-off answer (``finish_reason=length``) is
+not re-asked: the same prompt repeats the same loop, so the caller splits the batch
+instead. The check uses the same lenient parser as the stages, so an answer the
+stage would accept is never re-asked.
 """
 
 from __future__ import annotations
@@ -67,15 +69,24 @@ class EnvelopeAttempt:
     completion_tokens: int | None
     finish_reason: str | None
     elapsed_seconds: float
+    # The provider stopped at the token cap (``finish_reason=length``), or the cascade
+    # reported that cap as its failure. Such an answer is never re-asked.
+    truncated: bool = False
 
 
 @dataclass(frozen=True)
 class EnvelopeOutcome:
-    """Result of the check. ``degenerate`` means the budget ran out without a usable answer."""
+    """Result of the check.
+
+    ``degenerate`` means no usable answer was obtained. ``truncated`` marks a degenerate
+    outcome whose last answer was cut off at the token cap, so the caller should split
+    the batch rather than repeat it.
+    """
 
     raw: str | None
     attempts: tuple[EnvelopeAttempt, ...]
     degenerate: bool
+    truncated: bool = False
 
 
 def _last_metadata(ai: Any) -> Mapping[str, Any]:
@@ -108,6 +119,7 @@ async def complete_json_envelope(
     while True:
         attempt_number += 1
         started = time.monotonic()
+        cut_off_by_cap = False
         try:
             raw = await request()
         except Exception as exc:
@@ -116,6 +128,7 @@ async def complete_json_envelope(
             routed_model, completion_tokens, finish_reason = envelope_facts_of_failure(exc)
             kind: EnvelopeKind = "degenerate_failure"
             raw = None
+            cut_off_by_cap = _failure_is_token_cap(exc)
         else:
             kind = classify_json_envelope(raw)
             metadata = _last_metadata(ai)
@@ -123,6 +136,7 @@ async def complete_json_envelope(
             completion_tokens = metadata.get("completion_tokens")
             finish_reason = metadata.get("finish_reason")
 
+        truncated = cut_off_by_cap or finish_reason == "length"
         record = EnvelopeAttempt(
             attempt=attempt_number,
             kind=kind,
@@ -130,6 +144,7 @@ async def complete_json_envelope(
             completion_tokens=completion_tokens if isinstance(completion_tokens, int) else None,
             finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             elapsed_seconds=time.monotonic() - started,
+            truncated=truncated,
         )
         attempts.append(record)
         if on_attempt is not None:
@@ -149,9 +164,23 @@ async def complete_json_envelope(
             record.elapsed_seconds,
             dict(log_fields or {}),
         )
+        if truncated:
+            # Same prompt, same deterministic loop: a re-ask only spends the budget.
+            return EnvelopeOutcome(
+                raw=None, attempts=tuple(attempts), degenerate=True, truncated=True
+            )
         re_asks_used = attempt_number - 1
         if re_asks_used >= max_envelope_retries:
             break
         if remaining_seconds is not None and remaining_seconds() < retry_min_seconds:
             break
     return EnvelopeOutcome(raw=None, attempts=tuple(attempts), degenerate=True)
+
+
+def _failure_is_token_cap(exc: BaseException) -> bool:
+    """Whether a failed call was cut off at the token cap, not merely empty."""
+    if isinstance(exc, TokenBudgetExhaustedError):
+        return True
+    if isinstance(exc, ProviderCascadeError):
+        return "token_budget" in set(exc.failure_kinds)
+    return False
