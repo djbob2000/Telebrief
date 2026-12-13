@@ -117,3 +117,51 @@ def test_diagnostics_never_carry_candidate_prose():
     reasons = _backstop_skip_reasons(draft, result)
     assert reasons
     assert all(UNIQUE_PROSE_MARKER not in reason for reason in reasons)
+
+
+def _critical_issue(
+    unit_id: str, claim_text: str, concepts: tuple[str, ...]
+) -> ArticleValidationIssue:
+    return ArticleValidationIssue(
+        code="UNSUPPORTED_CRITICAL_TERM",
+        unit_id=unit_id,
+        message="finding",
+        claim_text=claim_text,
+        critical_concepts=concepts,
+    )
+
+
+def test_unmatched_probe_falls_back_to_the_named_critical_concept():
+    # The claim probe shares no stems with the prose, so the concept locates the sentence.
+    draft = _draft("Свет дали утром. Вода в районе не работает.", "Газ есть везде.")
+    result = _result(
+        _critical_issue("P001", "Водоснабжение восстановили полностью.", ("concept:water",))
+    )
+    outcome = _trim_unsupported_sentences(draft, result)
+    assert outcome is not None
+    trimmed_draft, trimmed = outcome
+    assert trimmed == {"P001": 1}
+    assert trimmed_draft.sections[0].paragraphs[0].text == "Свет дали утром."
+    assert _backstop_skip_reasons(draft, result, trimmed) == []
+
+
+def test_concept_fallback_never_empties_a_single_sentence_paragraph():
+    draft = _draft("Вода в районе не работает.")
+    result = _result(
+        _critical_issue("P001", "Водоснабжение восстановили полностью.", ("concept:water",))
+    )
+    assert _trim_unsupported_sentences(draft, result) is None
+    assert _backstop_skip_reasons(draft, result) == [
+        "UNSUPPORTED_CRITICAL_TERM:P001=paragraph_would_empty"
+    ]
+
+
+def test_concept_absent_from_every_sentence_is_still_reported():
+    draft = _draft("Свет дали утром. Газ есть везде.")
+    result = _result(
+        _critical_issue("P001", "Водоснабжение восстановили полностью.", ("concept:water",))
+    )
+    assert _trim_unsupported_sentences(draft, result) is None
+    assert _backstop_skip_reasons(draft, result) == [
+        "UNSUPPORTED_CRITICAL_TERM:P001=probe_no_sentence_match"
+    ]

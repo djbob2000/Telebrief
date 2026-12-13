@@ -790,6 +790,9 @@ class ArticleValidationIssue:
     severity: Literal["error", "warning"] = "error"
     blocking: bool = True
     claim_text: str | None = None
+    # Critical concepts named by an UNSUPPORTED_CRITICAL_TERM finding. The sentence backstop
+    # uses them to locate the sentence when the claim probe does not match the prose.
+    critical_concepts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1557,6 +1560,7 @@ def validate_article_draft(
                                     support_ids=claim.cited_support_ids,
                                     unsupported_claims=assessment.unsupported_concrete_claims,
                                     claim_text=claim.text,
+                                    critical_concepts=tuple(novel_critical),
                                 )
                             )
                     elif assessment.unsupported_concrete_claims:
@@ -1726,6 +1730,7 @@ def validate_article_draft(
                             ),
                             support_ids=cited_ids,
                             claim_text=_first_sentence_with_concepts(unit_text, novel_critical),
+                            critical_concepts=tuple(novel_critical),
                         )
                     )
 

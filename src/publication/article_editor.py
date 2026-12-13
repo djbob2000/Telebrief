@@ -48,11 +48,13 @@ from src.publication.article_quality_policy import (
     ArticleQualityPolicyError,
     article_quality_policy,
 )
+from src.publication.article_semantic_lexicon import canonical_semantic_concepts
 from src.publication.article_speaker import article_speaker_editor_instruction
 from src.publication.article_temporal_checks import TEMPORAL_SENTENCE_TRIM_CODES
 from src.publication.article_validator import (
     _HEADING_EDITORIAL_FILLER,
     _TOKEN_RE,
+    ArticleValidationIssue,
     ArticleValidationResult,
 )
 from src.publication.article_writer_context import sanitize_writer_source_text
@@ -309,6 +311,42 @@ def _flagged_sentence_index(probe: str, sentences: Sequence[str]) -> int | None:
     return best_index
 
 
+def _concept_sentence_index(concepts: Sequence[str], sentences: Sequence[str]) -> int | None:
+    """The first sentence naming one of the finding's critical concepts (validator's locator)."""
+    wanted = set(concepts)
+    if not wanted:
+        return None
+    for index, sentence in enumerate(sentences):
+        if canonical_semantic_concepts(sentence) & wanted:
+            return index
+    return None
+
+
+def _issue_flagged_sentences(issue: ArticleValidationIssue, sentences: Sequence[str]) -> set[int]:
+    """Sentence indices one blocking finding names.
+
+    The claim probe is tried first. When it matches no sentence, the critical concepts the
+    finding names locate the sentence instead, so a faithful paraphrase of a claim atom
+    does not leave the finding unresolved.
+    """
+    probes = (
+        [issue.claim_text]
+        if issue.claim_text
+        else [claim.raw for claim in issue.unsupported_claims]
+    )
+    matched = {
+        index
+        for probe in probes
+        if (index := _flagged_sentence_index(probe, sentences)) is not None
+    }
+    if (
+        not matched
+        and (index := _concept_sentence_index(issue.critical_concepts, sentences)) is not None
+    ):
+        matched = {index}
+    return matched
+
+
 def _heading_clauses(post: str) -> list[str]:
     return [clause.strip() for clause in re.split(r"[,;]|\s+и\s+", post) if clause.strip()]
 
@@ -411,7 +449,7 @@ def _trim_unsupported_sentences(
     and lead are untouched. The caller reassesses the complete candidate before it
     may replace the draft. Returns None when no flagged sentence or clause is found.
     """
-    probes_by_unit: dict[str, list[str]] = {}
+    issues_by_unit: dict[str, list[ArticleValidationIssue]] = {}
     heading_units: set[str] = set()
     for issue in validation.issues:
         if not issue.blocking:
@@ -421,13 +459,8 @@ def _trim_unsupported_sentences(
             continue
         if issue.code not in _SENTENCE_TRIM_CODES:
             continue
-        probes = (
-            [issue.claim_text]
-            if issue.claim_text
-            else [claim.raw for claim in issue.unsupported_claims]
-        )
-        probes_by_unit.setdefault(issue.unit_id, []).extend(probes)
-    if not probes_by_unit and not heading_units:
+        issues_by_unit.setdefault(issue.unit_id, []).append(issue)
+    if not issues_by_unit and not heading_units:
         return None
 
     trimmed: dict[str, int] = {}
@@ -438,13 +471,11 @@ def _trim_unsupported_sentences(
         for paragraph in section.paragraphs:
             paragraph_index += 1
             unit_id = f"P{paragraph_index:03d}"
-            unit_probes = probes_by_unit.get(unit_id, [])
+            unit_issues = issues_by_unit.get(unit_id, [])
             sentences = _split_sentences_safe(paragraph.text) or [paragraph.text]
-            flagged = {
-                index
-                for probe in unit_probes
-                if (index := _flagged_sentence_index(probe, sentences)) is not None
-            }
+            flagged: set[int] = set()
+            for issue in unit_issues:
+                flagged |= _issue_flagged_sentences(issue, sentences)
             kept = [sentence for index, sentence in enumerate(sentences) if index not in flagged]
             if not flagged or not kept:
                 new_paragraphs.append(paragraph)
@@ -534,12 +565,8 @@ def _backstop_skip_reasons(
             )
             paragraph = paragraphs[issue.unit_id]
             sentences = _split_sentences_safe(paragraph.text) or [paragraph.text]
-            matched = {
-                index
-                for probe in probes
-                if (index := _flagged_sentence_index(probe, sentences)) is not None
-            }
-            if not probes:
+            matched = _issue_flagged_sentences(issue, sentences)
+            if not probes and not issue.critical_concepts:
                 reason = "probe_missing"
             elif not matched:
                 reason = "probe_no_sentence_match"
