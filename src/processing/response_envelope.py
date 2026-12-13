@@ -27,10 +27,16 @@ from src.utils import robust_extract_json
 
 logger = logging.getLogger(__name__)
 
-EnvelopeKind = Literal["usable", "empty", "unparsable", "degenerate_failure"]
+EnvelopeKind = Literal["usable", "empty", "unparsable", "degenerate_failure", "excluded_model"]
 
 # Failure kinds of a cascade that mean "the answer had no readable text".
 DEGENERATE_FAILURE_KINDS = frozenset({"token_budget", "empty_completion"})
+
+# Free-pool models the router may pick whose answers are discarded, even when readable.
+# Measured on 2026-12-13 (60 real Stories, two runs): this model gave 9 of 9 cut-off
+# answers and 7 of 19 readable answers that disagreed with the reference decision.
+# Name-based by decision; see ADR-0017.
+EXCLUDED_ROUTED_MODELS = frozenset({"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"})
 
 
 def classify_json_envelope(raw: str | None) -> Literal["usable", "empty", "unparsable"]:
@@ -135,6 +141,9 @@ async def complete_json_envelope(
             routed_model = metadata.get("routed_model")
             completion_tokens = metadata.get("completion_tokens")
             finish_reason = metadata.get("finish_reason")
+            if isinstance(routed_model, str) and routed_model in EXCLUDED_ROUTED_MODELS:
+                # Readable or not, an answer from an excluded model is not used.
+                kind = "excluded_model"
 
         truncated = cut_off_by_cap or finish_reason == "length"
         record = EnvelopeAttempt(

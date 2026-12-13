@@ -11,6 +11,7 @@ from src.ai_providers import (
     TokenBudgetExhaustedError,
 )
 from src.processing.response_envelope import (
+    EXCLUDED_ROUTED_MODELS,
     EnvelopeAttempt,
     classify_json_envelope,
     complete_json_envelope,
@@ -252,3 +253,32 @@ async def test_empty_answer_is_still_reasked_and_is_not_truncated() -> None:
     assert ai.calls == 2
     assert outcome.truncated is False
     assert all(not attempt.truncated for attempt in outcome.attempts)
+
+
+NANO = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+
+
+@pytest.mark.asyncio
+async def test_readable_answer_from_an_excluded_model_is_discarded() -> None:
+    assert NANO in EXCLUDED_ROUTED_MODELS
+    ai = ScriptedAI([(GOOD, NANO), (GOOD, "model/good")])
+    outcome = await complete_json_envelope(
+        ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
+    )
+    assert ai.calls == 2
+    assert outcome.attempts[0].kind == "excluded_model"
+    assert outcome.attempts[0].routed_model == NANO
+    assert outcome.degenerate is False
+    assert outcome.raw == GOOD
+
+
+@pytest.mark.asyncio
+async def test_excluded_model_on_every_call_ends_degenerate_without_truncation() -> None:
+    ai = ScriptedAI([(GOOD, NANO)] * 3)
+    outcome = await complete_json_envelope(
+        ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
+    )
+    assert ai.calls == 3
+    assert outcome.degenerate is True
+    assert outcome.truncated is False
+    assert all(attempt.kind == "excluded_model" for attempt in outcome.attempts)
