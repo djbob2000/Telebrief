@@ -380,6 +380,11 @@ embedding:
   dimensions: 1536
   timeout: 300
 
+# Generic ingestion collection: how often each managed Telegram source is read
+# (5–360 minutes). Matches the default; set it here to change the cadence.
+collection:
+  telegram_interval_minutes: 45
+
 # Facebook provider integration (preserved for upcoming releases, currently disabled)
 facebook:
   enabled: false
