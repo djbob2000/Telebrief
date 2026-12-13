@@ -100,7 +100,7 @@ def digest_retry_delay_seconds(
 )
 async def select_stories_for_publication(context: Any, run_id: int) -> None:
     """Select stories from sealed candidates."""
-    from src.publication.selection import EditorialSelectionService
+    from src.publication.selection import NO_CANDIDATES_ERROR_KIND, EditorialSelectionService
 
     runtime = get_runtime()
     run = await _load_publication_run(run_id)
@@ -109,6 +109,21 @@ async def select_stories_for_publication(context: Any, run_id: int) -> None:
         return
     service = EditorialSelectionService(uow=runtime.uow)
     await service.select(run_id)
+
+    # An empty snapshot closes its run inside select(); close the intent here so the
+    # slot stops looking live. A scheduled digest may still retry the slot first.
+    run = await _load_publication_run(run_id)
+    if (
+        run is not None
+        and getattr(run, "status", None) == "failed"
+        and getattr(run, "error_kind", None) == NO_CANDIDATES_ERROR_KIND
+    ):
+        retried = await _schedule_digest_retry(run)
+        await _mark_publication_intent_failed(
+            run,
+            error_kind=NO_CANDIDATES_ERROR_KIND,
+            notify=not retried,
+        )
 
 
 @procrastinate_app.task(

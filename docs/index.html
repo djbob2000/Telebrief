@@ -2000,7 +2000,7 @@ stateDiagram-v2
 <h3>Output (Выходные данные и изменение состояния)</h3>
 <ul>
 <li><code>publication_refresh_runs.status</code>, <code>collection_ready_at</code>, <code>processing_ready_at</code>, <code>knowledge_snapshot_at</code>, <code>prepared_at</code>, <code>publication_run_id</code>, <code>error_kind</code>.</li>
-<li><code>publication_runs</code> со статусом <code>created → candidates_sealed → selected_inputs_sealed → generating → succeeded | failed</code> и метаданными <code>refresh_run_id</code>, <code>scheduled_slot_at</code>, <code>trigger</code>.</li>
+<li><code>publication_runs</code> со статусом <code>created → candidates_sealed → selected_inputs_sealed → generating → succeeded | failed</code> и метаданными <code>refresh_run_id</code>, <code>scheduled_slot_at</code>, <code>trigger</code>. Пустой снимок (ноль кандидатов) идёт из <code>candidates_sealed</code> сразу в <code>failed</code> с <code>error_kind = no_candidates</code>, минуя <code>selected_inputs_sealed</code>.</li>
 <li>При <code>failed</code> — строки <code>publication_failure_notifications</code> для каждого получателя.</li>
 </ul>
 <h3>Validation (Валидация и проверка прав)</h3>
@@ -2044,6 +2044,11 @@ stateDiagram-v2
 <td><code>chronicle_not_ready</code></td>
 <td>Хроника не отметила период обзора завершённым к <code>deadline_at</code> (<a href="#l3-period-review-detail">итоги периода</a>)</td>
 <td>Уведомление владельцу</td>
+</tr>
+<tr>
+<td><code>no_candidates</code></td>
+<td>Снимок выпуска не содержит ни одного кандидата; генерация не ставится в очередь</td>
+<td>Для планового дайджеста — повтор (<a href="#l3-digest-detail">детали</a>); иначе уведомление</td>
 </tr>
 <tr>
 <td><code>publication_run_failed</code> и типы ошибок генерации</td>
@@ -2090,6 +2095,7 @@ sequenceDiagram
     Prep-&gt;&gt;DB: publication_runs, seal_candidates в publication_candidates
     Prep-&gt;&gt;Sel: defer в той же транзакции
     Sel-&gt;&gt;DB: кандидаты, жёсткие исключения HARD_EXCLUSION_REASONS
+    Note over Sel,DB: нет кандидатов: run failed, error_kind no_candidates, генерация не ставится
     Sel-&gt;&gt;LLM: AIPublicationSelectionModel INCLUDE или OMIT с presentation_intent
     alt сбой модели или ноль INCLUDE на непустом наборе
         Sel-&gt;&gt;Sel: HeuristicSelectionModel

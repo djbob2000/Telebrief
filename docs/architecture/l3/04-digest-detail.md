@@ -28,6 +28,7 @@ sequenceDiagram
     Prep->>DB: publication_runs, seal_candidates в publication_candidates
     Prep->>Sel: defer в той же транзакции
     Sel->>DB: кандидаты, жёсткие исключения HARD_EXCLUSION_REASONS
+    Note over Sel,DB: нет кандидатов: run failed, error_kind no_candidates, генерация не ставится
     Sel->>LLM: AIPublicationSelectionModel INCLUDE или OMIT с presentation_intent
     alt сбой модели или ноль INCLUDE на непустом наборе
         Sel->>Sel: HeuristicSelectionModel

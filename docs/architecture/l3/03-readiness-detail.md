@@ -67,7 +67,7 @@ stateDiagram-v2
 ### Output (Выходные данные и изменение состояния)
 
 - `publication_refresh_runs.status`, `collection_ready_at`, `processing_ready_at`, `knowledge_snapshot_at`, `prepared_at`, `publication_run_id`, `error_kind`.
-- `publication_runs` со статусом `created → candidates_sealed → selected_inputs_sealed → generating → succeeded | failed` и метаданными `refresh_run_id`, `scheduled_slot_at`, `trigger`.
+- `publication_runs` со статусом `created → candidates_sealed → selected_inputs_sealed → generating → succeeded | failed` и метаданными `refresh_run_id`, `scheduled_slot_at`, `trigger`. Пустой снимок (ноль кандидатов) идёт из `candidates_sealed` сразу в `failed` с `error_kind = no_candidates`, минуя `selected_inputs_sealed`.
 - При `failed` — строки `publication_failure_notifications` для каждого получателя.
 
 ### Validation (Валидация и проверка прав)
@@ -87,6 +87,7 @@ stateDiagram-v2
 | `rate_limit_deadline` | Пауза Telegram заканчивается позже дедлайна | Уведомление владельцу |
 | `readiness_deadline` | Сбор или обработка не завершились к `deadline_at` | Уведомление владельцу |
 | `chronicle_not_ready` | Хроника не отметила период обзора завершённым к `deadline_at` ([итоги периода](#l3-period-review-detail)) | Уведомление владельцу |
+| `no_candidates` | Снимок выпуска не содержит ни одного кандидата; генерация не ставится в очередь | Для планового дайджеста — повтор ([детали](#l3-digest-detail)); иначе уведомление |
 | `publication_run_failed` и типы ошибок генерации | Генерация отклонена или упала | Для планового дайджеста — повтор ([детали](#l3-digest-detail)); коды статьи — [Статья](#l3-article-detail); иначе уведомление |
 
 </div>

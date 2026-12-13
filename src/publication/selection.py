@@ -34,6 +34,10 @@ from src.publication.repository import PublicationRepository
 
 logger = logging.getLogger(__name__)
 
+# Terminal kind for a sealed snapshot that holds no candidates at all. Owners are
+# told through the failed-intent path, and a scheduled digest may retry the slot.
+NO_CANDIDATES_ERROR_KIND = "no_candidates"
+
 
 @dataclass(frozen=True)
 class SelectionProposal:
@@ -207,8 +211,16 @@ class EditorialSelectionService:
 
             candidates = await self.repo.load_sealed_candidates(conn, run_id)
             if not candidates:
-                # No candidates to select: transition to selected_inputs_sealed with empty inputs
-                await self.repo.transition_run(conn, run_id, "selected_inputs_sealed")
+                # Nothing to publish. Generation has no inputs to work from, and a run
+                # left in selected_inputs_sealed without a queued job never leaves that
+                # state, so the run closes here with an explicit kind instead.
+                await self.repo.transition_run(
+                    conn,
+                    run_id,
+                    "failed",
+                    error_kind=NO_CANDIDATES_ERROR_KIND,
+                    completed_at=dt.datetime.now(dt.timezone.utc),
+                )
                 return []
 
             allowed_keys = {(c.story_id, c.story_revision_id): c for c in candidates}
