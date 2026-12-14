@@ -86,9 +86,6 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "тепл",
             "котельн",
             "теплоснабж",
-            # «батареи холодные», «радиаторы еле тёплые».
-            "батаре",
-            "радиатор",
             # Ukrainian.
             "опален",
             "теплопостач",
@@ -284,7 +281,22 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "ппо",
         }
     ),
-    "logistics": frozenset({"доставк", "почт", "курьер", "parcel", "postal", "delivery"}),
+    # «почта» by its forms: the stem «почт» would match «почти».
+    "logistics": frozenset(
+        {
+            "доставк",
+            "почта",
+            "почты",
+            "почте",
+            "почту",
+            "почтой",
+            "почтов",
+            "курьер",
+            "parcel",
+            "postal",
+            "delivery",
+        }
+    ),
     "municipal": frozenset(
         {"жэк", "мусор", "вывоз", "коммунал", "комунал", "municipal", "waste", "garbage"}
     ),
@@ -552,6 +564,8 @@ def detect_service_families(text: str) -> frozenset[str]:
     # «На Жуковского пришла 218»: a mains voltage reading without the word itself.
     if _VOLTAGE_READING_RE.search(text):
         detected.add("power")
+    if _RADIATOR_TEMPERATURE_RE.search(text):
+        detected.add("heating")
     # Lit-up windows or apartment blocks report electric light, not a fire.
     if reports_lit_buildings(text):
         detected.add("power")
@@ -571,12 +585,24 @@ def detect_service_families(text: str) -> frozenset[str]:
     return frozenset(detected)
 
 
-# A mains reading from 150 to 259 volts after «пришла/держит/показывает», or with «в»
-# («пришла 218», «190 в»). A bare number or «было 200» (people, money) is not a voltage.
+# A mains reading from 150 to 259 volts: after «пришла/держит/показывает» with no word
+# after the number («пришла 218»), or with the unit («190 в», «220 вольт»). A counted
+# noun or a preposition after it is something else: «пришли 200 человек», «150 в месяц».
 _VOLTAGE_READING_RE = re.compile(
     r"\b(?:пришл[аио]?|прийшл[аио]?|держит|показыва\w*)\s+"
-    r"(?:1[5-9]\d|2[0-5]\d)\b(?!\s*(?:руб|грн|₽|%|км|м\b|шт|дн|час|мин|сут))"
-    r"|\b(?:1[5-9]\d|2[0-5]\d)\s*(?:в|вольт\w*)\b",
+    r"(?:1[5-9]\d|2[0-5]\d)(?![\w.,]?\d)(?!\s*[^\W\d_])"
+    r"|\b(?:1[5-9]\d|2[0-5]\d)\s*(?:вольт\w*|в(?!\w)(?!\s*[^\W\d_]))",
+    re.IGNORECASE,
+)
+
+# Heating radiators are «батареи» only next to how warm they are: «батареи холодные»,
+# «еле тёплые батареи». «Батарейки», «солнечная батарея» and «аккумуляторная батарея»
+# are power storage, and a car «радиатор» is not heating.
+_RADIATOR_TEMPERATURE_RE = re.compile(
+    r"\b(?:батаре[ия]\w*|радиатор\w*)\b(?:\s+\S+){0,2}?\s+"
+    r"(?:холодн\w*|т[её]пл\w*|горяч\w*|ледян\w*|чуть\s+т[её]пл\w*|не\s+гре\w*|гре\w*)"
+    r"|\b(?:холодн\w*|т[её]пл\w*|горяч\w*|ледян\w*)\s+(?:\S+\s+){0,1}?"
+    r"(?:батаре[ия]\w*|радиатор\w*)\b",
     re.IGNORECASE,
 )
 

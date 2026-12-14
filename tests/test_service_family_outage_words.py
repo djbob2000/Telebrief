@@ -73,9 +73,21 @@ def test_street_names_do_not_name_a_service(text, families):
         ("Окупанти перекрили рух вулицею Свободи", {"transport"}),
         ("Коли повернуть опалення, не повідомили", {"heating"}),
         ("На Горі немає світла", {"power"}),
+        ("Батареи не греют", {"heating"}),
+        ("Сейчас 190в", {"power"}),
         # Numbers that are not a voltage.
         ("Было 200 человек", set()),
         ("В 2 часа пришла 3 машины", set()),
+        ("Пришли 200 человек", set()),
+        ("Платим 150 в месяц", set()),
+        ("Стоим 200 в очереди", set()),
+        # Batteries are power storage, not heating; a car radiator is not heating.
+        ("Купила батарейки для фонарика", set()),
+        ("Аккумуляторная батарея села", set()),
+        ("Радиатор в машине потёк", set()),
+        # «почти» is not the post.
+        ("Посылку получила почти сразу", set()),
+        ("Почта не работает", {"logistics"}),
     ],
 )
 def test_chat_and_ukrainian_service_words(text, families):
