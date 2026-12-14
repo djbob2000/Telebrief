@@ -33,3 +33,23 @@ def test_provider_names_come_from_profiles_and_skip_multiword_aliases():
     # «Юпитер Интернет» and «ONet Group» are aliases, not names of their own.
     assert "group" not in names
     assert all(" " not in name for name in names)
+
+
+@pytest.mark.parametrize(
+    ("text", "families"),
+    [
+        # A street name is a place, not a service mention.
+        ("На улице Транспортной света нет две недели", {"power"}),
+        ("На ул. Газовой нет воды", {"water"}),
+        ("Транспортный переулок без воды", {"water"}),
+        ("На улицах Автобусной и Ленина нет газа", {"gas"}),
+        # A lowercase word after «улице» is not a name, so it still counts.
+        ("На улице автобусы не ходят", {"transport"}),
+        # A noun before «улицы» is not a street name.
+        ("Водопровод улицы Ленина прорвало", {"water"}),
+        # «Проезд» before a name is a fare, not a street type.
+        ("Проезд Бердянск — Мариуполь стоит 500 рублей", {"transport"}),
+    ],
+)
+def test_street_names_do_not_name_a_service(text, families):
+    assert set(detect_service_families(text)) == families

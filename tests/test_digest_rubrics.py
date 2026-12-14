@@ -297,6 +297,34 @@ def test_transport_topic_with_an_attack_as_cause_stays_in_mobility() -> None:
     assert actual == "mobility"
 
 
+def test_power_outage_on_a_street_named_transport_is_not_mobility() -> None:
+    # Digest 2026-12-14: the street name «Транспортная» sent a power report to transport.
+    card = _card(
+        topic=(
+            "Жители Бердянска сообщают о многодневных отключениях света — "
+            "на улице Транспортной уже две недели"
+        ),
+        summary="По сообщению жителя, на улице Транспортной света нет уже две недели.",
+        category="",
+    )
+
+    actual = _classify(card, _rubrics("mobility", "infrastructure"))
+
+    assert actual == "infrastructure"
+
+
+def test_buses_on_a_named_street_stay_in_mobility() -> None:
+    card = _card(
+        topic="Автобусы на улице Свободы",
+        summary="По сообщению жителя, автобусы по улице Свободы уже ездят.",
+        category="",
+    )
+
+    actual = _classify(card, _rubrics("mobility", "infrastructure"))
+
+    assert actual == "mobility"
+
+
 def test_attack_on_a_bus_named_in_the_topic_keeps_safety_priority() -> None:
     card = _card(
         topic="Атака дрона на автобус на Мелитопольском шоссе",

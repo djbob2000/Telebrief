@@ -21,7 +21,7 @@ from src.llm_telemetry import llm_call_context
 
 logger = logging.getLogger(__name__)
 
-RUBRIC_CLASSIFIER_VERSION = "digest-rubric-embedding-v5"
+RUBRIC_CLASSIFIER_VERSION = "digest-rubric-embedding-v6"
 
 _TAXI_BOOKING_TOPIC_RE = re.compile(
     r"\b(?:заказ\w*|вызов\w*)\s+такси\b|\bтакси\b[^.!?]{0,50}\bзаказ\w*\b",

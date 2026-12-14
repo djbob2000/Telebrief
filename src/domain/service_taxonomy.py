@@ -459,8 +459,39 @@ SUPPLY_FAMILIES: frozenset[str] = frozenset(
 )
 
 
+# A capitalized name next to a street marker is a place, not a service:
+# «на улице Транспортной», «пер. Водопроводный», «Газовый переулок». The name must
+# be capitalized, so «на улице автобусы не ходят» keeps its transport word. A name
+# before the marker must be an adjective («Транспортный проезд»), so «Водопровод
+# улицы Ленина прорвало» keeps its water word. «проезд» is a street type only after
+# the name: «Проезд Бердянск — Мариуполь» is a fare.
+_PROPER_NAME = r"[A-ZА-ЯЁІЇЄҐ][\w'’-]*"
+_ADJECTIVE_NAME = (
+    r"[A-ZА-ЯЁІЇЄҐ][\w'’-]*(?:ый|ий|ой|ая|яя|ое|ее|ого|его|ому|ему|ым|им|ом|ем|ую|юю|ей)"
+)
+_STREET_NAME_RE = re.compile(
+    r"(?i:\b(?:улиц\w*|ул|переул(?:ок|ка|ке|ком|ки)|пер|проспект\w*|просп|"
+    r"бульвар\w*|б-р|шоссе|площад[ьи]|пл|спуск\w*|тупик\w*|мкр)\.?)\s+"
+    + _PROPER_NAME
+    + r"|\b"
+    + _ADJECTIVE_NAME
+    + r"\s+(?i:(?:улиц\w*|переул\w*|проспект\w*|бульвар\w*|шоссе|площад\w*|"
+    r"спуск\w*|тупик\w*|проезд\w*))\b"
+)
+
+
+def mask_street_names(text: str) -> str:
+    """Replace a named street with a neutral word, so its name names no service."""
+    return _STREET_NAME_RE.sub(" улица ", text)
+
+
 def detect_service_families(text: str) -> frozenset[str]:
-    """Detect core service families mentioned in text."""
+    """Detect core service families mentioned in text.
+
+    A street name is not a service mention: «на улице Транспортной нет света»
+    reports power only.
+    """
+    text = mask_street_names(text)
     tokens = semantic_tokens(text)
     detected: set[str] = set()
     for family, stems in SERVICE_FAMILY_STEMS.items():
