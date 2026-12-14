@@ -1591,6 +1591,8 @@ stable_context:
       - entity_id: street:Герцена
         canonical_name: Герцена
         object_type: street
+        colloquial_area_ids:
+        - koloniia
         aliases: []
         area_memberships:
         - area_set: municipal_neighborhood_committees_2021
@@ -3709,22 +3711,7 @@ stable_context:
           confidence: verified
           source_ref: brd_neighborhood_committees_2021
           coverage:
-            kind: segment
-            except_segment:
-              side: even
-              from_landmark: Pershotravneva
-              to_landmark: Liepaiska
-        - area_set: municipal_neighborhood_committees_2021
-          area_id: district_32
-          area_name: Округ №32
-          object_type: street
-          confidence: verified
-          source_ref: brd_neighborhood_committees_2021
-          coverage:
-            kind: segment
-            from_landmark: Pershotravneva
-            to_landmark: Pryvokzalna
-        resolution_policy: address_or_segment_required_when_possible; otherwise_return_all_candidate_areas
+            kind: whole_object
       - entity_id: lane:Морський
         canonical_name: Морський
         object_type: lane
@@ -6020,6 +6007,8 @@ stable_context:
       - entity_id: passage:Франка
         canonical_name: Франка
         object_type: passage
+        colloquial_area_ids:
+        - koloniia
         aliases: []
         area_memberships:
         - area_set: municipal_neighborhood_committees_2021
@@ -6032,7 +6021,12 @@ stable_context:
       - entity_id: street:Франка
         canonical_name: Франка
         object_type: street
-        aliases: []
+        colloquial_area_ids:
+        - koloniia
+        aliases:
+        - text: Франко
+          status: common_ru_or_abbreviation
+          source_ref: editorial_normalization
         area_memberships:
         - area_set: municipal_neighborhood_committees_2021
           area_id: koloniia_makorty
@@ -6355,8 +6349,8 @@ stable_context:
           confidence: verified
           source_ref: brd_neighborhood_committees_2021
           coverage: *id001
-      - entity_id: boulevard:Шевченка
-        canonical_name: Шевченка
+      - entity_id: boulevard:Гайдара
+        canonical_name: Гайдара
         object_type: boulevard
         colloquial_area_ids:
         - gora
@@ -6368,10 +6362,10 @@ stable_context:
           status: occupation_era_2024_local_alias
           source_ref: inform_zp_2024_renames
         - text: бульвар Шевченко
-          status: common_ru_or_abbreviation
+          status: historical_temporary_name
           source_ref: editorial_normalization
         - text: бул. Шевченко
-          status: common_ru_or_abbreviation
+          status: historical_temporary_name
           source_ref: editorial_normalization
         - text: бульвар Гайдара
           status: common_ru_or_abbreviation
