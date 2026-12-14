@@ -28,6 +28,16 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             # a voltage stabilizer only exists to power something.
             "генератор",
             "стабилизатор",
+            # Chat words for the line itself: «фаза отгорела», «с этой фазой».
+            "фаза",
+            "фазы",
+            "фазе",
+            "фазу",
+            "фазой",
+            # Ukrainian (sources from Ukrainian-language channels).
+            "світл",
+            "електр",
+            "знеструм",
             "power",
             "electric",
             "electricity",
@@ -45,6 +55,9 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "водопровод",
             "водоснабж",
             "водоканал",
+            "води",
+            "воді",
+            "водопостач",
             "водовод",
             "водозабор",
             "обезвож",
@@ -67,11 +80,29 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "gas_supply",
         }
     ),
-    "heating": frozenset({"отоплен", "тепл", "котельн", "теплоснабж", "heat", "heating"}),
+    "heating": frozenset(
+        {
+            "отоплен",
+            "тепл",
+            "котельн",
+            "теплоснабж",
+            # «батареи холодные», «радиаторы еле тёплые».
+            "батаре",
+            "радиатор",
+            # Ukrainian.
+            "опален",
+            "теплопостач",
+            "heat",
+            "heating",
+        }
+    ),
     "lift": frozenset({"лифт", "подъемник", "lift", "elevator"}),
     "telecom": frozenset(
         {
             "интернет",
+            "иннет",
+            "инет",
+            "інтернет",
             "связ",
             "провайдер",
             "сеть",
@@ -121,6 +152,15 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "троллейбус",
             "рейс",
             "проезд",
+            # «ни одного не проехало», «не ездят».
+            "проех",
+            "проезж",
+            "ездят",
+            "ездит",
+            "ездил",
+            # Ukrainian: «проїзд неможливий», «перекрили рух».
+            "проїзд",
+            "рух",
             "transport",
             "bus",
             "train",
@@ -236,10 +276,18 @@ SERVICE_FAMILY_STEMS: dict[str, frozenset[str]] = {
             "разрушен",
             "разрух",
             "сирен",
+            # Ukrainian.
+            "вибух",
+            "обстріл",
+            "приліт",
+            "пожеж",
+            "ппо",
         }
     ),
     "logistics": frozenset({"доставк", "почт", "курьер", "parcel", "postal", "delivery"}),
-    "municipal": frozenset({"жэк", "мусор", "вывоз", "коммунал", "municipal", "waste", "garbage"}),
+    "municipal": frozenset(
+        {"жэк", "мусор", "вывоз", "коммунал", "комунал", "municipal", "waste", "garbage"}
+    ),
 }
 
 
@@ -501,6 +549,9 @@ def detect_service_families(text: str) -> frozenset[str]:
     # resident omits "свет". Bare emotional "напряжение" does not.
     if re.search(r"\bнапряжени[а-яё]*\s+(?:в\s+)?\d{2,3}(?:[.,]\d+)?\b", text, re.IGNORECASE):
         detected.add("power")
+    # «На Жуковского пришла 218»: a mains voltage reading without the word itself.
+    if _VOLTAGE_READING_RE.search(text):
+        detected.add("power")
     # Lit-up windows or apartment blocks report electric light, not a fire.
     if reports_lit_buildings(text):
         detected.add("power")
@@ -513,10 +564,26 @@ def detect_service_families(text: str) -> frozenset[str]:
         detected.add("telecom")
     # «Центр потух», «всё погасло» report the light going out, unless the
     # remark names the service that went out («Юпитер погас»).
-    if not detected & SUPPLY_FAMILIES and _LIGHTS_OUT_RE.search(text):
+    if not detected & SUPPLY_FAMILIES and (
+        _LIGHTS_OUT_RE.search(text) or _LIGHT_FLICKER_RE.search(text)
+    ):
         detected.add("power")
     return frozenset(detected)
 
+
+# A mains reading from 150 to 259 volts after «пришла/держит/показывает», or with «в»
+# («пришла 218», «190 в»). A bare number or «было 200» (people, money) is not a voltage.
+_VOLTAGE_READING_RE = re.compile(
+    r"\b(?:пришл[аио]?|прийшл[аио]?|держит|показыва\w*)\s+"
+    r"(?:1[5-9]\d|2[0-5]\d)\b(?!\s*(?:руб|грн|₽|%|км|м\b|шт|дн|час|мин|сут))"
+    r"|\b(?:1[5-9]\d|2[0-5]\d)\s*(?:в|вольт\w*)\b",
+    re.IGNORECASE,
+)
+
+# «Мигнул и всё. Нет.»: the light blinks. Counted only when no service is named.
+_LIGHT_FLICKER_RE = re.compile(
+    r"(?<!\w)(?:мигнул\w*|мигает|мигало|моргнул\w*|моргает|моргало)(?!\w)", re.IGNORECASE
+)
 
 # «погасить» (pay off a debt) is not a light going out, so only the past forms match.
 _LIGHTS_OUT_RE = re.compile(r"(?<!\w)(?:потух\w*|погас(?:л[аио])?)(?!\w)", re.IGNORECASE)

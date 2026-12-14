@@ -53,3 +53,30 @@ def test_provider_names_come_from_profiles_and_skip_multiword_aliases():
 )
 def test_street_names_do_not_name_a_service(text, families):
     assert set(detect_service_families(text)) == families
+
+
+@pytest.mark.parametrize(
+    ("text", "families"),
+    [
+        # Chat words that Gate lost on 2026-12-11..14 (ungrounded_service_family).
+        ("Не работает. По крайней мере на Орджоникидзе батареи холодные", {"heating"}),
+        ("На Жуковского пришла 218", {"power"}),
+        ("Потому-что на линии фаза отгорела.", {"power"}),
+        ("Мигнул и все. Нет.", {"power"}),
+        ("Интернет мигает", {"telecom"}),
+        ("Уже больше часа ни одного не проехало", {"transport"}),
+        ("Там плиты сняли, не ездят", {"transport"}),
+        ("У всех иннет лагает?", {"telecom"}),
+        # Ukrainian-language channels.
+        ("Бердянці повідомлять що був вибух біля ТЦ", {"safety"}),
+        ("Росіяни перекрили в’їзд, проїзд цією дорогою неможливий", {"transport"}),
+        ("Окупанти перекрили рух вулицею Свободи", {"transport"}),
+        ("Коли повернуть опалення, не повідомили", {"heating"}),
+        ("На Горі немає світла", {"power"}),
+        # Numbers that are not a voltage.
+        ("Было 200 человек", set()),
+        ("В 2 часа пришла 3 машины", set()),
+    ],
+)
+def test_chat_and_ukrainian_service_words(text, families):
+    assert set(detect_service_families(text)) == families
