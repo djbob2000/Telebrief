@@ -12,6 +12,7 @@ from src.ai_providers import (
 )
 from src.processing.response_envelope import (
     EXCLUDED_ROUTED_MODELS,
+    MAX_EXCLUDED_MODEL_REASKS,
     EnvelopeAttempt,
     classify_json_envelope,
     complete_json_envelope,
@@ -273,12 +274,52 @@ async def test_readable_answer_from_an_excluded_model_is_discarded() -> None:
 
 
 @pytest.mark.asyncio
-async def test_excluded_model_on_every_call_ends_degenerate_without_truncation() -> None:
-    ai = ScriptedAI([(GOOD, NANO)] * 3)
+async def test_excluded_answers_do_not_spend_the_reask_budget() -> None:
+    script: list[tuple[object, str | None]] = [
+        (GOOD, NANO),
+        ("", "model/bad"),
+        (GOOD, NANO),
+        (GOOD, NANO),
+        ("", "model/bad"),
+        (GOOD, "model/good"),
+    ]
+    ai = ScriptedAI(script)
     outcome = await complete_json_envelope(
         ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
     )
-    assert ai.calls == 3
+    assert ai.calls == 6
+    assert outcome.degenerate is False
+    assert outcome.raw == GOOD
+
+
+@pytest.mark.asyncio
+async def test_cut_off_answer_from_an_excluded_model_is_reasked_not_split() -> None:
+    ai = CutOffAI()
+    ai.last_metadata["routed_model"] = NANO
+    calls_before_good = 3
+
+    async def ask() -> str:
+        if ai.calls == calls_before_good:
+            ai.calls += 1
+            ai.last_metadata = {"routed_model": "model/good", "finish_reason": "stop"}
+            return GOOD
+        return await ai.ask()
+
+    outcome = await complete_json_envelope(
+        ask, ai=ai, stage="t", max_envelope_retries=0, retry_min_seconds=45
+    )
+    assert ai.calls == calls_before_good + 1
+    assert outcome.degenerate is False
+    assert not any(attempt.truncated for attempt in outcome.attempts)
+
+
+@pytest.mark.asyncio
+async def test_excluded_model_on_every_call_ends_degenerate_without_truncation() -> None:
+    ai = ScriptedAI([(GOOD, NANO)] * (MAX_EXCLUDED_MODEL_REASKS + 1))
+    outcome = await complete_json_envelope(
+        ai.ask, ai=ai, stage="t", max_envelope_retries=2, retry_min_seconds=45
+    )
+    assert ai.calls == MAX_EXCLUDED_MODEL_REASKS + 1
     assert outcome.degenerate is True
     assert outcome.truncated is False
     assert all(attempt.kind == "excluded_model" for attempt in outcome.attempts)

@@ -1394,11 +1394,17 @@ class StoryTriageService:
                 routed or "-",
                 len(uncached_stories),
             )
-            notify_admins(
-                f"Gate: модель {routed or 'неизвестна'} ответила без читаемого JSON "
-                f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено.",
-                dedupe_key=f"degenerate-envelope:{routed or 'unknown'}",
-            )
+            if last_attempt is not None and last_attempt.kind == "excluded_model":
+                alert = (
+                    f"Gate: роутер выбирал исключённую модель {routed} "
+                    f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено."
+                )
+            else:
+                alert = (
+                    f"Gate: модель {routed or 'неизвестна'} ответила без читаемого JSON "
+                    f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено."
+                )
+            notify_admins(alert, dedupe_key=f"degenerate-envelope:{routed or 'unknown'}")
             return StoryGateBatchResult(
                 results=tuple(valid_results),
                 deferred_story_ids=tuple(s.story_id for s in uncached_stories),

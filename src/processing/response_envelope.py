@@ -38,6 +38,12 @@ DEGENERATE_FAILURE_KINDS = frozenset({"token_budget", "empty_completion"})
 # Name-based by decision; see ADR-0017.
 EXCLUDED_ROUTED_MODELS = frozenset({"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"})
 
+# An answer from an excluded model says nothing about the request: the router picked
+# that model at random. Such an answer does not spend the stage's re-ask budget and is
+# never treated as a cut-off loop. This cap only stops an endless run of such picks;
+# at the measured pick rate (about 18 % of Gate calls) ten in a row is very unlikely.
+MAX_EXCLUDED_MODEL_REASKS = 10
+
 
 def classify_json_envelope(raw: str | None) -> Literal["usable", "empty", "unparsable"]:
     """Return whether a JSON answer can be read at all.
@@ -116,12 +122,18 @@ async def complete_json_envelope(
     ``request`` performs one provider call with the stage's own parameters; this
     helper never changes them. The first call is always made. A re-ask follows only
     an empty, unparsable or degenerate answer, and only while the budget is not spent
-    and at least ``retry_min_seconds`` remain. Any other failure (quota, auth,
+    and at least ``retry_min_seconds`` remain. An answer from an excluded model is
+    re-asked outside that budget, up to MAX_EXCLUDED_MODEL_REASKS times, while time
+    remains. Any other failure (quota, auth,
     timeout, server) propagates unchanged. A usable answer is returned at once, even
     when the stage later rejects its Stories: that is an answer, not a transport fault.
     """
     attempts: list[EnvelopeAttempt] = []
     attempt_number = 0
+    # Re-asks after a degenerate answer, limited by ``max_envelope_retries``, and
+    # re-asks after an excluded model's answer, limited by MAX_EXCLUDED_MODEL_REASKS.
+    budgeted_reasks = 0
+    excluded_reasks = 0
     while True:
         attempt_number += 1
         started = time.monotonic()
@@ -141,11 +153,19 @@ async def complete_json_envelope(
             routed_model = metadata.get("routed_model")
             completion_tokens = metadata.get("completion_tokens")
             finish_reason = metadata.get("finish_reason")
-            if isinstance(routed_model, str) and routed_model in EXCLUDED_ROUTED_MODELS:
-                # Readable or not, an answer from an excluded model is not used.
-                kind = "excluded_model"
 
-        truncated = cut_off_by_cap or finish_reason == "length"
+        excluded = isinstance(routed_model, str) and routed_model in EXCLUDED_ROUTED_MODELS
+        if excluded:
+            # Readable, empty or cut off, an answer from an excluded model is not used.
+            # Its cut-off is that model's own loop, so the batch is not split for it.
+            kind = "excluded_model"
+            raw = None
+            cut_off_by_cap = False
+            finish_reason_is_cap = False
+        else:
+            finish_reason_is_cap = finish_reason == "length"
+
+        truncated = cut_off_by_cap or finish_reason_is_cap
         record = EnvelopeAttempt(
             attempt=attempt_number,
             kind=kind,
@@ -178,9 +198,14 @@ async def complete_json_envelope(
             return EnvelopeOutcome(
                 raw=None, attempts=tuple(attempts), degenerate=True, truncated=True
             )
-        re_asks_used = attempt_number - 1
-        if re_asks_used >= max_envelope_retries:
+        if excluded:
+            excluded_reasks += 1
+            if excluded_reasks > MAX_EXCLUDED_MODEL_REASKS:
+                break
+        elif budgeted_reasks >= max_envelope_retries:
             break
+        else:
+            budgeted_reasks += 1
         if remaining_seconds is not None and remaining_seconds() < retry_min_seconds:
             break
     return EnvelopeOutcome(raw=None, attempts=tuple(attempts), degenerate=True)
