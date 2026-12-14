@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -176,6 +177,17 @@ STYLE_REFERENCE_PREAMBLE = (
 
 STYLE_REFERENCE_LIMIT = 2
 
+# A scene prompt written with high reasoning took 7–37 s on prod, and every call cut
+# at 45 s fell back to the static prompt. 120 s covers the 8 192-token cap at the
+# slowest observed output rate.
+IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS = 120
+# All prompt slots together: a timed-out first slot still leaves the next one a full try.
+IMAGE_PROMPT_BUDGET_SECONDS = 240
+# A slot is not started when less than this is left of the budget.
+IMAGE_PROMPT_MIN_SLOT_SECONDS = 30
+# `last_prompt_slot` value when no slot answered and the static prompt was used.
+STATIC_FALLBACK_PROMPT_SLOT = "static_fallback"
+
 # Checked in order against the English scene prompt. The first match wins; an
 # interior scene gets no city photographs, and a scene with no match gets a street.
 _REFERENCE_CATEGORY_PATTERNS: tuple[tuple[str | None, re.Pattern[str]], ...] = (
@@ -246,13 +258,20 @@ def select_city_reference_photos(
     scene_prompt: str,
     photos: Sequence[CityReferencePhoto],
     limit: int = STYLE_REFERENCE_LIMIT,
+    *,
+    variation: str = "",
 ) -> list[CityReferencePhoto]:
-    """Pick up to `limit` photographs of the scene's category, stable for one prompt."""
+    """Pick up to `limit` photographs of the scene's category.
+
+    The pick is stable for one prompt and `variation` (the article title), so the
+    same static fallback prompt does not get the same photographs every time.
+    """
     category = reference_category_for_scene(scene_prompt)
     pool = [photo for photo in photos if photo.category == category]
     if not pool or limit < 1:
         return []
-    seed = int.from_bytes(hashlib.sha256(scene_prompt.encode("utf-8")).digest()[:8], "big")
+    seed_text = f"{scene_prompt}\n{variation}" if variation else scene_prompt
+    seed = int.from_bytes(hashlib.sha256(seed_text.encode("utf-8")).digest()[:8], "big")
     # Stable variety per prompt, not security.
     return random.Random(seed).sample(pool, min(limit, len(pool)))  # noqa: S311
 
@@ -439,29 +458,37 @@ class NewsImageGenerator:
         # Google slots need a Gemini model declared in .env (GEMINI_MODEL); settings.ai_model
         # holds OpenRouter ids, which the Gemini API rejects.
         self.prompt_providers: list[tuple[str, GoogleProvider | OpenAIProvider, str]] = []
+        # Label of the slot that wrote the last prompt, or STATIC_FALLBACK_PROMPT_SLOT.
+        self.last_prompt_slot: str | None = None
         gemini_text_model = _gemini_text_model()
         if gemini_text_model:
             for idx, key in enumerate(self.gemini_keys, start=1):
                 self.prompt_providers.append(
                     (
                         f"google-{idx}",
-                        GoogleProvider(api_key=key, logger=logger, timeout=45),
+                        GoogleProvider(
+                            api_key=key, logger=logger, timeout=IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS
+                        ),
                         gemini_text_model,
                     )
                 )
         if self.openrouter_api_key:
-            self.prompt_providers.append(
-                (
-                    "openrouter-text",
-                    OpenAIProvider(
-                        api_key=self.openrouter_api_key,
-                        logger=logger,
-                        timeout=45,
-                        base_url=self.openrouter_base_url,
-                    ),
-                    self.openrouter_model,
-                )
+            openrouter_text = OpenAIProvider(
+                api_key=self.openrouter_api_key,
+                logger=logger,
+                timeout=IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS,
+                base_url=self.openrouter_base_url,
             )
+            # The OPENROUTER_MODEL slots in order: primary first, then its backups.
+            configured = getattr(config, "openrouter_models", None)
+            models = [
+                str(model).strip()
+                for model in (configured if isinstance(configured, (list, tuple)) else ())
+                if str(model).strip()
+            ] or [self.openrouter_model]
+            for idx, model in enumerate(dict.fromkeys(models), start=1):
+                label = "openrouter-text" if idx == 1 else f"openrouter-text-{idx}"
+                self.prompt_providers.append((label, openrouter_text, model))
 
     @property
     def api_key(self) -> Optional[str]:
@@ -525,28 +552,47 @@ class NewsImageGenerator:
             )
         user_content = f"{task_instruction}\n\nArticle source data (JSON):\n{source_data}"
 
-        # Try prompt providers cascade
+        # Try the prompt slots in order inside one time budget.
+        self.last_prompt_slot = None
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + IMAGE_PROMPT_BUDGET_SECONDS
         for label, provider, model in self.prompt_providers:
+            remaining = deadline - loop.time()
+            if remaining < IMAGE_PROMPT_MIN_SLOT_SECONDS:
+                self.logger.warning(
+                    "Prompt generation budget spent; slot %s and later slots are skipped", label
+                )
+                break
             try:
                 with llm_call_context(stage="image_prompt"):
-                    response = await provider.chat_completion(
-                        messages=[
-                            {"role": "system", "content": system_instruction},
-                            {"role": "user", "content": user_content},
-                        ],
-                        model=model,
-                        max_tokens=8192,
-                        reasoning_effort="high",
-                    )
+                    async with asyncio.timeout(min(IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS, remaining)):
+                        response = await provider.chat_completion(
+                            messages=[
+                                {"role": "system", "content": system_instruction},
+                                {"role": "user", "content": user_content},
+                            ],
+                            model=model,
+                            max_tokens=8192,
+                            reasoning_effort="high",
+                        )
                 clean_prompt = response.strip().strip('"').strip("'")
                 if clean_prompt:
                     self.logger.info("Generated visual prompt for article using slot %s", label)
+                    self.last_prompt_slot = label
                     return clean_prompt
-            except Exception as e:
                 self.logger.warning(
-                    "Prompt generation slot %s failed: %s; trying next slot", label, e
+                    "Prompt generation slot %s returned no text; trying next slot", label
+                )
+            except Exception as e:
+                # The type names an empty message: a timeout's str() is "".
+                self.logger.warning(
+                    "Prompt generation slot %s failed: %s: %s; trying next slot",
+                    label,
+                    type(e).__name__,
+                    e,
                 )
 
+        self.last_prompt_slot = STATIC_FALLBACK_PROMPT_SLOT
         self.logger.warning("All prompt generation slots failed, using static fallback prompt.")
         if has_reference_image:
             return IMAGE_REFERENCE_EDIT_PROMPT

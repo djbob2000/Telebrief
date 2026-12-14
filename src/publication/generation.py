@@ -1511,7 +1511,9 @@ class PublicationGenerationService:
                                 article_text=body,
                                 local_visual_notes=visual_notes,
                             )
-                            references = select_city_reference_photos(img_prompt, reference_library)
+                            references = select_city_reference_photos(
+                                img_prompt, reference_library, variation=title
+                            )
                             photo_path = await img_gen.generate_image(
                                 img_prompt,
                                 style_reference_images=[
@@ -1521,6 +1523,7 @@ class PublicationGenerationService:
                             if photo_path:
                                 article_meta["photo_path"] = str(photo_path)
                                 article_meta["image_prompt"] = img_prompt
+                                article_meta["image_prompt_slot"] = img_gen.last_prompt_slot
                                 article_meta["image_reference_files"] = [
                                     ref.path.name for ref in references
                                 ]

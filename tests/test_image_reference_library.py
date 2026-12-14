@@ -61,6 +61,22 @@ def test_selection_is_stable_and_stays_in_category(tmp_path: Path) -> None:
     assert select_city_reference_photos("A park alley.", photos) == []
 
 
+def test_one_fallback_prompt_gets_different_photos_for_different_titles(tmp_path: Path) -> None:
+    photos = [CityReferencePhoto(tmp_path / f"s{i}.jpg", "central_street") for i in range(8)]
+    scene = "A sidewalk beside an ordinary building facade."
+    titles = [f"Бердянск: выпуск {day} декабря" for day in range(1, 11)]
+
+    picks = {
+        tuple(p.path.name for p in select_city_reference_photos(scene, photos, variation=title))
+        for title in titles
+    }
+
+    assert len(picks) > 1
+    assert select_city_reference_photos(
+        scene, photos, variation=titles[0]
+    ) == select_city_reference_photos(scene, photos, variation=titles[0])
+
+
 def test_berdyansk_library_manifest_is_complete() -> None:
     photos = load_city_reference_photos("berdyansk")
 

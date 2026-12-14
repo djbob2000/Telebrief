@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from types import SimpleNamespace
@@ -123,6 +124,76 @@ def test_prompt_slots_use_declared_gemini_model(monkeypatch) -> None:
         ("google-2", "gemini-3.7-flash"),
         ("openrouter-text", "deepseek/deepseek-v4.1-flash-1017:floor"),
     ]
+
+
+def test_prompt_slots_try_openrouter_backups_in_order(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    config = _prompt_config()
+    config.openrouter_models = [
+        "deepseek/deepseek-v4.1-flash-1017:floor",
+        "openai/gpt-6-luna",
+        "openai/gpt-6-luna",
+        "anthropic/claude-haiku-5.5",
+    ]
+    generator = NewsImageGenerator(config, logging.getLogger("test"))  # type: ignore[arg-type]
+
+    assert [(label, model) for label, _, model in generator.prompt_providers] == [
+        ("openrouter-text", "deepseek/deepseek-v4.1-flash-1017:floor"),
+        ("openrouter-text-2", "openai/gpt-6-luna"),
+        ("openrouter-text-3", "anthropic/claude-haiku-5.5"),
+    ]
+
+
+class _SlotProvider:
+    """A prompt slot that answers `text` after `delay` seconds."""
+
+    def __init__(self, delay: float, text: str) -> None:
+        self.delay = delay
+        self.text = text
+        self.calls = 0
+
+    async def chat_completion(self, **kwargs: Any) -> str:
+        self.calls += 1
+        await asyncio.sleep(self.delay)
+        return self.text
+
+
+@pytest.mark.asyncio
+async def test_timed_out_prompt_slot_falls_through_to_backup(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(image_generator, "IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(image_generator, "IMAGE_PROMPT_MIN_SLOT_SECONDS", 0.0)
+    generator = NewsImageGenerator(_prompt_config(), logging.getLogger("test"))  # type: ignore[arg-type]
+    slow, backup = _SlotProvider(5.0, "never"), _SlotProvider(0.0, "A tram stop at dusk.")
+    generator.prompt_providers = [  # type: ignore[assignment]
+        ("openrouter-text", slow, "m1"),
+        ("openrouter-text-2", backup, "m2"),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        prompt = await generator.generate_prompt(title="t", lead="l", article_text="b")
+
+    assert prompt == "A tram stop at dusk."
+    assert generator.last_prompt_slot == "openrouter-text-2"
+    assert "openrouter-text failed: TimeoutError" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_spent_prompt_budget_uses_static_fallback(monkeypatch) -> None:
+    monkeypatch.setattr(image_generator, "IMAGE_PROMPT_SLOT_TIMEOUT_SECONDS", 0.08)
+    monkeypatch.setattr(image_generator, "IMAGE_PROMPT_BUDGET_SECONDS", 0.1)
+    monkeypatch.setattr(image_generator, "IMAGE_PROMPT_MIN_SLOT_SECONDS", 0.05)
+    generator = NewsImageGenerator(_prompt_config(), logging.getLogger("test"))  # type: ignore[arg-type]
+    slow, backup = _SlotProvider(5.0, "never"), _SlotProvider(0.0, "unused")
+    generator.prompt_providers = [  # type: ignore[assignment]
+        ("openrouter-text", slow, "m1"),
+        ("openrouter-text-2", backup, "m2"),
+    ]
+
+    prompt = await generator.generate_prompt(title="t", lead="l", article_text="b")
+
+    assert "generic urban context" in prompt
+    assert generator.last_prompt_slot == image_generator.STATIC_FALLBACK_PROMPT_SLOT
+    assert backup.calls == 0
 
 
 class GoogleImageClient(FakeClient):
