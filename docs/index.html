@@ -2186,6 +2186,7 @@ sequenceDiagram
 </table>
 </div>
 <p>Связка, которую нельзя проверить детерминированно, помечается <code>NOT_EVALUATED</code>, а не «проверено».</p>
+<p>Число или время сверяется с фактом о том же месте. Если этот факт значения не содержит, проверка ищет его в фактах пункта, у которых место не распознано (ответ «не было уже 10 дней» на вопрос об улице). Найденное значение получает <code>RISK_FIELD_FACT_BINDING</code> и не блокирует выпуск. Значение, которого нет ни в одном таком факте или которое принадлежит факту о другом месте, блокируется как <code>UNSUPPORTED_CONCRETE_CLAIM</code>.</p>
 <h3>Output (Выходные данные и изменение состояния)</h3>
 <ul>
 <li><code>publications</code>: заголовок, пустой лид (<code>lead = &quot;&quot;</code> для группового дайджеста), тело; <code>metadata.digest_presentation_plan</code> (обязателен для аудита), <code>metadata.digest_coverage_trace</code>, <code>digest_quality_audit</code>, версии промптов (<code>digest-editorializer-v22-item-cohesion</code>, <code>digest-editor-v4-item-cohesion</code>).</li>

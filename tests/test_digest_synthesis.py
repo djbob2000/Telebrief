@@ -454,6 +454,25 @@ def test_incomplete_writer_fact_coverage_can_be_parsed_only_for_editor_repair() 
     }
 
 
+@pytest.mark.parametrize("claims", [{}, {"claims": None}])
+def test_fact_only_item_may_omit_its_empty_claims_list(claims) -> None:
+    """Run 468: the writer left out ``claims`` on an item that carries only fact IDs."""
+    _, _, _, plan = _fixture()
+    block = plan.blocks[0]
+    fact_ids = [str(fact.fact_id) for fact in block.required_facts]
+    item = {
+        "composition_unit_ids": [str(unit.unit_id) for unit in block.composition_units],
+        "covered_fact_ids": fact_ids,
+        "body": "Сводка по теме.",
+    }
+    raw = {"blocks": [{"block_id": block.block_id, "items": [{**item, **claims}]}]}
+
+    draft = _parse_composition_writer_output(raw, plan=plan)
+
+    covered = [fid for claim in draft.blocks[0].items[0].claims for fid in claim.covered_fact_ids]
+    assert covered == fact_ids
+
+
 def test_writer_accepts_a_repairable_omission_after_one_provider_call() -> None:
     import asyncio
     import json

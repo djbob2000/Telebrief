@@ -610,3 +610,38 @@ def test_negated_area_scope_is_partial_not_whole_area():
         "Житель сообщает, что света нет во всём городе.", [*sources, "На АКЗ нет света."]
     )
     assert any("service_extent" in v for v in whole.violations)
+
+
+_MOROZOVA_HOUSE = (
+    "По сообщению жителя, по адресу улица Морозова, 25 обещают подать электричество "
+    "на 30 минут через неделю, а затем снова отключить на 9 дней."
+)
+
+
+def test_value_owned_by_an_unlocated_fact_is_not_called_unsupported():
+    """Run 467: «Морозова есть свет?» — «Нет и не было уже 10 дней» names no street itself."""
+    result = validate_body(
+        "По улице Морозова житель сообщал, что света нет и не было уже 10 дней. "
+        "По адресу Морозова, 25 обещают подать электричество на 30 минут через неделю, "
+        "а затем снова отключить на 9 дней.",
+        [_MOROZOVA_HOUSE, "Ответ: света нет и не было уже 10 дней."],
+    )
+    assert not any("UNSUPPORTED_CONCRETE_CLAIM" in v for v in result.violations), result.violations
+    assert any("RISK_FIELD_FACT_BINDING:number" in note for note in result.not_evaluated)
+
+
+@pytest.mark.parametrize(
+    "other_fact",
+    [
+        # No fact of the item carries the number.
+        "Ответ: света нет и не было уже 7 дней.",
+        # The number belongs to a fact with its own, different street.
+        "На улице Димитрова света нет и не было уже 10 дней.",
+    ],
+)
+def test_invented_or_transferred_value_stays_unsupported(other_fact):
+    result = validate_body(
+        "По улице Морозова житель сообщал, что света нет и не было уже 10 дней.",
+        [_MOROZOVA_HOUSE, other_fact],
+    )
+    assert any("UNSUPPORTED_CONCRETE_CLAIM: [number] '10'" in v for v in result.violations)

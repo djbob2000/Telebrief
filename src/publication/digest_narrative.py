@@ -2277,6 +2277,41 @@ def _composition_visible_risk_validation(
     def add_not_evaluated(code: str) -> None:
         not_evaluated.append(f"{code}:{plan_block.block_id}:{item.item_id or 'item'}")
 
+    def located(fact_id: str) -> bool:
+        places, areas, _has_location = record_geography_by_fact[fact_id]
+        return bool(places) or any(not area.startswith("unknown:") for area in areas)
+
+    def unlocated_owner_supports(risk: ConcreteClaim, clause: str, fact_scope: set[str]) -> bool:
+        """Whether a covered fact without a known place carries this exact value.
+
+        A reply often leaves its street to the question («Морозова есть свет?» —
+        «Нет и не было уже 10 дней»), so location matching cannot find the real
+        owner. A fact whose own Story is placed elsewhere is not such an owner.
+        """
+        for fact_id in sorted(fact_ids - fact_scope):
+            if located(fact_id):
+                continue
+            stories = set(records[fact_id].story_ids)
+            placed_siblings = {
+                other
+                for other in records
+                if stories.intersection(records[other].story_ids) and located(other)
+            }
+            if placed_siblings and not placed_siblings & fact_scope:
+                continue
+            supports = [
+                support_map[support_id]
+                for support_id in records[fact_id].support_ids
+                if support_id in support_map
+            ]
+            if (
+                supports
+                and not find_unsupported_claims(risk.raw, supports)
+                and not find_unsupported_digest_relations(clause, supports)
+            ):
+                return True
+        return False
+
     for visible_text in (item.headline, item.body):
         # A house or entrance number may follow a semicolon in the same sentence,
         # so the locator check reads whole sentences, not semicolon segments.
@@ -2381,6 +2416,9 @@ def _composition_visible_risk_validation(
                         continue
                     if not had_exact_support:
                         add_not_evaluated(f"RISK_FIELD_SUPPORT_UNAVAILABLE:{risk.kind}")
+                        continue
+                    if unlocated_owner_supports(risk, clause, fact_scope):
+                        add_not_evaluated(f"RISK_FIELD_FACT_BINDING:{risk.kind}")
                         continue
                     unsupported.append(risk)
                     violations.append(
@@ -4691,6 +4729,11 @@ def _parse_composition_writer_output(
             stories_for_item: list[str] = []
             supports_for_item: list[str] = []
             claims_raw = raw_item.get("claims")
+            if claims_raw is None and not item_summary_unit_ids:
+                # The contract asks for ``claims: []`` on a fact-only item, and
+                # its claims are derived from covered_fact_ids below. An omitted
+                # list carries the same meaning as an empty one.
+                claims_raw = []
             if not isinstance(claims_raw, list):
                 raise ValueError(f"composition item {unit_ids} must contain claims")
             claims: list[DigestClaimAtom] = []
