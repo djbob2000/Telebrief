@@ -15,8 +15,8 @@ from src.publication.article_temporal_checks import ARTICLE_TEMPORAL_WRITER_RULE
 if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
-ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v16-fidelity-rules"
-DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v25-no-exchange-narration"
+ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v17-language-integrity"
+DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v26-language-integrity"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
     "In reporting metadata, reply-parent, parent message and «родительское сообщение» "
@@ -80,6 +80,7 @@ Output ordinary Markdown only: one title, a lead, and thematic chapters with nor
   * Keep factual assertions grounded. MISSING_CLAIM_SUPPORT concerns a claim atom with no cited support; it does not automatically apply to every framing sentence.
   * Carry uncertainty once, inside the attribution verb («по словам жителя», «жалуются горожане», «считает он»). Do not append disclaimer sentences about the report itself, such as «Это свидетельство жителя, а не подтверждение», «официальных сведений в материалах нет», «это наблюдение не означает…», «в материалах нет данных о…» or «конкретные районы не назывались, поэтому…». When a place, date or cause is unknown, simply do not state one. The words «материалы», «досье», «сообщение» and «источник» describe our kitchen, not the city: never mention them.
   * Write about the city, not about the message stream. Avoid narrating messages: «В сообщении от 11 октября житель рассказал», «в другом сообщении», «по опубликованному сообщению». Open with the place, the service or the event, and attach the attribution naturally.
+  * Language integrity: write only in {output_language}. Use Latin letters only for source-supported brand or model names. Never insert a word or characters from another script (for example Chinese characters); replace such a fragment with wording in {output_language} supported by the material (UNEXPECTED_SCRIPT_IN_TEXT).
 - Geographic order & area consistency (prevention of ARTICLE_PLACE_AREA_MISMATCH):
   * Keep each paragraph focused on one neighborhood or topographical zone when possible. A concise localized contrast may name two areas in the same sentence or paragraph when the evidence supports conditions in both; one eligible source is sufficient, and no independent corroboration is required. Do not transfer details from one area to another or imply a citywide state from local observations.
   * There is no fixed district-count limit. Name places only as broadly as the evidence supports, keep each location attached to its own observation, and use a clear transition when contrasting areas. ARTICLE_PLACE_AREA_MISMATCH concerns assigning a place to the wrong area; mentioning several correctly grounded areas is not itself a mismatch.
@@ -273,6 +274,10 @@ Editorial craft:
   сообщение описывает', 'опубликовано объявление о' and question-and-answer narration.
   Establish community attribution for the connected observations and keep it in scope;
   repeat it when the source or certainty changes, not mechanically before every street.
+- Write only in {output_language}. Use Latin letters only for
+  source-supported brand or model names and never insert a word or characters from
+  another script (for example Chinese characters). Replace such a fragment with
+  wording in {output_language} from the cited facts (UNEXPECTED_SCRIPT_IN_TEXT).
 - Preserve distinct durations, times, prices, locations and resident workarounds. Shared
   facts need stating once, with all corresponding IDs. Compression removes repetition,
   not useful concrete detail. Avoid generic commentary such as 'горожане адаптируются'.

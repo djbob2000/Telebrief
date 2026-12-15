@@ -69,6 +69,9 @@ _BERDYANSK_TOPONYM_RULES = (
     "Улица Ростовская находится в микрорайоне АКЗ. «Ростовские дома» — это дома на улице Ростовской. В тексте писать «дома на улице Ростовской» или «на улице Ростовской (АКЗ)», а не «у ростовских домов».",
     "Улицы «Текла» в Бердянске нет. «По улице текла» — автозамена телефона разбила слово «потекла». Фраза «на ртс дали вчера по улице текла» значит, что на РТС потекла вода из крана. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО называть «Текла» улицей или местом.",
     "«Лиски» — прибрежный микрорайон в нижней части города Бердянска. С предлогами употребляется строго «на»: «на Лисках», «на Лиски» (КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать «в Лисках» или «в Лиски»!).",
+    "«Стекловолокно» — жилой массив на Горе. Название не склоняется и употребляется с предлогом «на»: «на Стекловолокно». КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать «в Стекловолокне», «на Стекловолокне» или «в Стекловолокно».",
+    "«Пролетарский» (Пролетарский проспект, он же Восточный проспект) — проспект, а не район. О месте на нём пишут «на Пролетарском» и «на Пролетарском проспекте»; «в Пролетарском» — ошибка. Не путать с «Пролетарским районом» других городов.",
+    "Улицы «Миндальная» нет в официальном перечне улиц Бердянска; так может называться улица внутри дачного кооператива за городским реестром. Фраза «а почему на ул. Миндальной нет света?» в источнике — ироничный вопрос-подколка, а не сообщение о состоянии улицы. Не создавать из неё сюжет и не называть «улицу Миндальная» подтверждённой городской улицей или местом.",
     "«Зеркальный» («Дзеркальний») — крупный супермаркет и известный ориентир в Бердянске (в советские времена — Универмаг; в этом же здании спортклуб ARENA / «АРЕНА»; позже супермаркет был переименован в «Илэар»). «Зеркальный» — это сам супермаркет, а не ориентир рядом (НЕ кинотеатр!). Товар вывозят именно из самого здания супермаркета. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать «магазин у «Зеркального»» или «магазин возле «Зеркального»»! В тексте писать: «вывоз товара из «Зеркального»», «из супермаркета «Зеркальный»» или «супермаркет «Зеркальный» вывозит товар» (допустимо уточнение: «бывший супермаркет «Зеркальный», переименованный в «Илэар»»).",
 )
 
@@ -236,6 +239,71 @@ def standardize_edition_area_slang(text: str, edition_slug: str = "berdyansk") -
         return text
     parts = _QUOTED_SPAN_RE.split(text)
     parts[::2] = [_EIGHT_MARCH_SLANG_RE.sub(_official_eight_march, part) for part in parts[::2]]
+    return "".join(parts)
+
+
+# Local place government fixed by the edition: Стекловолокно is "на Стекловолокно"
+# and Пролетарский проспект is "на Пролетарском". Quoted speech stays exact.
+_STEKLOVOLOKNO_PREP_RE = re.compile(
+    r"(?<![\w-])(?P<prep>[Вв]|[Нн]а)\s+(?:Стекловолокн|Скловолокн)(?:е|о|у|ом|а)?(?![\w-])"
+)
+_PROLETARSKY_PROSPEKT_PREP_RE = re.compile(
+    r"(?<![\w-])(?P<prep>[Вв])\s+(?P<name>Пролетарском)\s+проспекте(?![\w-])"
+)
+_PROLETARSKY_PREP_RE = re.compile(
+    r"(?<![\w-])(?P<prep>[Вв])\s+(?P<name>Пролетарском)(?![\w-])"
+    r"(?!\s+(?:[Рр]айон|[Пп]ереул|[Сс]квер|[Пп]арк|[Мм]икрорайон|[Оо]круг|[Пп]ос[её]л|[Сс]ел|[Пп]роспект))"
+)
+
+
+def _place_government_preposition(original: str) -> str:
+    return "На" if original[:1].isupper() else "на"
+
+
+def _normalize_place_government_part(part: str) -> str:
+    part = _PROLETARSKY_PROSPEKT_PREP_RE.sub(
+        lambda m: (
+            f"{_place_government_preposition(m.group('prep'))} {m.group('name')} проспекте"
+        ),
+        part,
+    )
+    part = _PROLETARSKY_PREP_RE.sub(
+        lambda m: f"{_place_government_preposition(m.group('prep'))} {m.group('name')}",
+        part,
+    )
+    return _STEKLOVOLOKNO_PREP_RE.sub(
+        lambda m: f"{_place_government_preposition(m.group('prep'))} Стекловолокно",
+        part,
+    )
+
+
+def edition_place_government_violations(
+    text: str, edition_slug: str = "berdyansk"
+) -> tuple[str, ...]:
+    """Return local place-government mistakes outside direct quotes."""
+    if not text or (edition_slug or "").strip().lower() not in ("berdyansk", "бердянск"):
+        return ()
+    parts = _QUOTED_SPAN_RE.split(text)
+    found: list[str] = []
+    for part in parts[::2]:
+        for pattern in (
+            _PROLETARSKY_PROSPEKT_PREP_RE,
+            _PROLETARSKY_PREP_RE,
+            _STEKLOVOLOKNO_PREP_RE,
+        ):
+            for match in pattern.finditer(part):
+                replacement = _normalize_place_government_part(match.group(0))
+                if replacement != match.group(0):
+                    found.append(match.group(0))
+    return tuple(dict.fromkeys(found))
+
+
+def normalize_edition_place_government(text: str, edition_slug: str = "berdyansk") -> str:
+    """Fix known local place government outside direct quotes."""
+    if not text or (edition_slug or "").strip().lower() not in ("berdyansk", "бердянск"):
+        return text
+    parts = _QUOTED_SPAN_RE.split(text)
+    parts[::2] = [_normalize_place_government_part(part) for part in parts[::2]]
     return "".join(parts)
 
 
@@ -476,7 +544,9 @@ def normalize_edition_toponyms(text: str, edition_slug: str = "berdyansk") -> st
     )
 
     # 12. Разговорные названия района 8 Марта
-    return standardize_edition_area_slang(res, slug)
+    res = standardize_edition_area_slang(res, slug)
+    # 13. Местное управление названиями: «на Стекловолокно», «на Пролетарском»
+    return normalize_edition_place_government(res, slug)
 
 
 def normalize_edition_operational_location_and_entity(

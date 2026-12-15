@@ -9,7 +9,10 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from src.config_loader import PublicationEditorialConfig
-from src.domain.edition_geography import standardize_edition_area_slang
+from src.domain.edition_geography import (
+    normalize_edition_place_government,
+    standardize_edition_area_slang,
+)
 from src.domain.edition_terminology import standardize_edition_terminology
 from src.publication.article_claim_support import (
     QUESTION_FRAMING_MARKERS,
@@ -835,7 +838,10 @@ def _official_area_source_texts(supports: Sequence[ArticleSupport], edition_slug
         if not support.source_text:
             continue
         official = standardize_edition_terminology(
-            standardize_edition_area_slang(support.source_text, edition_slug), edition_slug
+            normalize_edition_place_government(
+                standardize_edition_area_slang(support.source_text, edition_slug), edition_slug
+            ),
+            edition_slug,
         )
         if official != support.source_text:
             restated.append(official)

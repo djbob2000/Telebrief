@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal, Mapping, Sequence
 
+from src.publication.article_cleaner import unexpected_script_fragments
 from src.publication.digest_narrative import DigestNarrativeDraft
 from src.publication.digest_place_areas import non_places_presented_as_places
 from src.publication.evidence import PublicationEvidence
 from src.publication.profanity_terms import PROFANITY_AND_ABUSE_RE
 
-DIGEST_DIAGNOSTICS_VERSION = "digest-diagnostics-v19-discussion-and-repetition"
+DIGEST_DIAGNOSTICS_VERSION = "digest-diagnostics-v20-language-integrity"
 
 _NAMED_CHAT_META = re.compile(r"\b(?:в|из)\s+(?:[а-яё-]+\s+){0,2}чат[аеу]\b", re.IGNORECASE)
 
@@ -142,6 +143,7 @@ _BLOCKING_PROSE_CODES = frozenset(
         "PROFANITY_OR_ABUSIVE_LANGUAGE",
         "MALFORMED_CHAT_SYNTAX",
         "NON_PLACE_NAME_AS_PLACE",
+        "UNEXPECTED_SCRIPT_IN_TEXT",
     }
 )
 
@@ -843,6 +845,23 @@ def audit_digest_prose_quality(
                     DigestQualityWarning(
                         code="PROFANITY_OR_ABUSIVE_LANGUAGE",
                         message="Headline or body contains profanity, abusive language, or severe chat toxicity.",
+                        block_id=block.block_id,
+                        item_index=idx,
+                        headline=item.headline,
+                    )
+                )
+
+            foreign_fragments = unexpected_script_fragments(item_full_text)
+            if foreign_fragments:
+                warnings.append(
+                    DigestQualityWarning(
+                        code="UNEXPECTED_SCRIPT_IN_TEXT",
+                        message=(
+                            "Headline or body contains characters from an alphabet other than "
+                            f"Cyrillic or Latin ({', '.join(foreign_fragments)}). Replace the "
+                            "fragment with Russian wording supported by the cited facts or "
+                            "remove it; add no new facts."
+                        ),
                         block_id=block.block_id,
                         item_index=idx,
                         headline=item.headline,

@@ -80,6 +80,9 @@ For the daily city article («Чем жил Бердянск за последн
      - **Памятник «Самолёт»:** памятник и городской ориентир в Бердянске на пересечении ул. Орджоникидзе (Довганюка) и Пролетарского (Восточного) проспекта (ул. Волонтеров / Пионерская — следующая параллельная улица). Внимание: ещё один памятник самолёту есть в селе Осипенко Бердянского района — различать их по контексту и улицам. В русскоязычном тексте категорически запрещено оставлять украинское название памятника (*«у «Літака»»*, *«возле «Літака»»*, *«у Литака»*). Писать по-русски: **«у памятника Самолёту»**, **«возле памятника Самолёту»** или **«возле Самолёта»**. Украинское слово *«ліхтарі»* переводить как **«фонари»** (а не *«лихтари»*).
      - **АКЗ и АЗМОЛ:** это два РАЗНЫХ самостоятельных спальных массива (микрорайона) города. АКЗ не расшифровывается как Азмол и не имеет к нему отношения. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО выдумывать «Азмоловский комплекс» или объединять АКЗ и Азмол в одну сущность.
      - **«Пакет»:** местная сеть продуктовых супермаркетов в Бердянске (филиалы: ул. Мичурина, 85А на Горе; ул. Софиевская / Димитрова, 40; ул. Шевченко, 2А). В сообщениях жителей часто служит ориентиром для снятия наличных в банкоматах или работы генератора (например, *«на горе в Пакете»*). Фраза *«в Пакете»* в сообщениях жителей означает именно супермаркет, а не пластиковый пакет.
+     - **Стекловолокно:** жилой массив на Горе; название не склоняется, пишется **«на Стекловолокно»** (запрещено *«в Стекловолокне»*, *«на Стекловолокне»*).
+     - **Пролетарский:** Пролетарский (Восточный) проспект, а не район. Писать **«на Пролетарском»**, **«на Пролетарском проспекте»** (запрещено *«в Пролетарском»*).
+     - **Миндальная:** улицы «Миндальная» нет в официальном перечне улиц Бердянска (возможно, так названа улица внутри дачного кооператива за городским реестром). Упоминание «а почему на ул. Миндальной нет света?» — ироничный вопрос-подколка, а не сообщение о состоянии улицы. Запрещено называть её подтверждённой городской улицей или местом.
 7. **Resident Observation Synthesis & Anti-Chat-Roll Standard:** synthesize resident observations across districts into coherent narrative paragraphs with natural journalistic attribution (`по сообщениям жителей`, `по словам горожан`, `как отмечают жители`). Do not reveal Telegram ingestion mechanics (`в чате`, `участники чата`, `перекличка`, `в перекличках`, `в каналах`, `в пабликах`). Resident comments are valuable editorial material reflecting the lived reality of the city.
    - **Anti-monotony & sentence openings:** strictly avoid formulaic openings. Do NOT start consecutive sentences or paragraphs with repetitive phrases like «Жители сообщали...», «Один житель сообщил...», «Жительница рассказала...». Open with the location, the infrastructure element, the municipal service, or the concrete action (e.g. «На улице Димитрова авария насоса оставила без напора верхние этажи», «В нагорной части города напряжение упало до критических значений»). Place attribution in the middle or end of sentences.
    - **No chained quote dumping:** NEVER string together consecutive direct quotes separated by commas or dashes (e.g. `«Цитата 1», «Цитата 2», «Цитата 3» — такие сообщения...`). This creates an uncurated "chat roll" effect and degrades editorial quality.
@@ -183,6 +186,10 @@ on the same day or share a broad topic. Follow an explicit user-selected story o
 15. Person attributes: do not infer or change gender, age, occupation, role, or relationship for style.
     Preserve such attributes only when the evidence establishes them. Do not infer gender from a
     sender/display name or username; if it is unclear, recast the sentence rather than inventing it.
+16. Language integrity: write only in Russian. Use Latin letters only for source-supported brand
+    or model names. Never insert a word or characters from another script (for example Chinese
+    characters) — such a fragment is a blocking `UNEXPECTED_SCRIPT_IN_TEXT` error; replace it with
+    Russian wording supported by the evidence.
 
 ## High-risk reporting
 

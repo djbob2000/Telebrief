@@ -15,7 +15,9 @@ from dataclasses import dataclass, replace
 from time import perf_counter
 from typing import Any, Literal, Sequence
 
+from src.domain.edition_geography import edition_place_government_violations
 from src.publication.article_claims import stem_word
+from src.publication.article_cleaner import unexpected_script_fragments
 from src.publication.article_composition_checks import find_unframed_conflicting_accounts
 from src.publication.article_context import (
     ArticleEditorialContext,
@@ -44,7 +46,7 @@ from src.publication.article_speaker import speaker_quality_findings
 from src.publication.article_temporal_checks import temporal_quality_findings
 
 QualitySeverity = Literal["repair", "warning", "blocking"]
-ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v13"
+ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v14-script-and-place-grammar"
 logger = logging.getLogger(__name__)
 
 _QUOTE_RE = re.compile(r"[«“„\"]([^»”\"]+)[»”\"]")
@@ -3317,6 +3319,91 @@ def diagnose_article_quality(
                 )
             p_idx += 1
 
+    # Language and local place government are checked on every unit, even when
+    # the profile resolver is unavailable. A foreign-script word makes prose
+    # unreadable; a known wrong preposition is a local repair.
+    language_units: list[tuple[str, str, tuple[str, ...]]] = [
+        (
+            "TITLE",
+            draft.title,
+            (
+                *draft.title_support_ids,
+                *(sid for claim in draft.title_claims for sid in claim.cited_support_ids),
+            ),
+        ),
+        (
+            "LEAD",
+            draft.lead,
+            (
+                *draft.lead_support_ids,
+                *(sid for claim in draft.lead_claims for sid in claim.cited_support_ids),
+            ),
+        ),
+    ]
+    paragraph_number = 0
+    for section_index, section in enumerate(draft.sections, start=1):
+        language_units.append(
+            (
+                f"H{section_index:03d}",
+                section.heading,
+                (
+                    *section.heading_support_ids,
+                    *(
+                        sid
+                        for claim in section.heading_claims
+                        for sid in claim.cited_support_ids
+                    ),
+                ),
+            )
+        )
+        for paragraph in section.paragraphs:
+            paragraph_number += 1
+            language_units.append(
+                (
+                    f"P{paragraph_number:03d}",
+                    paragraph.text,
+                    _support_ids_for_unit(paragraph),
+                )
+            )
+    for unit_id, unit_text, unit_support_ids in language_units:
+        citable_ids = _citable_support_ids(unit_support_ids, context, material_projection)
+        foreign_fragments = unexpected_script_fragments(unit_text or "")
+        if foreign_fragments:
+            listed = ", ".join(f"«{fragment}»" for fragment in foreign_fragments)
+            findings.append(
+                ArticleReaderQualityFinding(
+                    code="UNEXPECTED_SCRIPT_IN_TEXT",
+                    unit_id=unit_id,
+                    message=(
+                        f"В тексте есть фрагмент другого алфавита (не кириллица и не латиница): "
+                        f"{listed}. Замените его русской формулировкой по подтверждённому "
+                        "источнику или удалите предложение, если факт без него не передать; "
+                        "не добавляйте новых фактов и не оставляйте иноязычные символы."
+                    ),
+                    support_ids=citable_ids,
+                    severity="blocking",
+                )
+            )
+        place_issues = edition_place_government_violations(
+            unit_text or "", context.edition_slug
+        )
+        if place_issues:
+            listed = ", ".join(f"«{issue}»" for issue in place_issues)
+            findings.append(
+                ArticleReaderQualityFinding(
+                    code="LOCAL_PLACE_GOVERNMENT",
+                    unit_id=unit_id,
+                    message=(
+                        f"В тексте неверный предлог или форма местного названия: {listed}. "
+                        "Исправьте по местным правилам: «на Стекловолокно» (название не "
+                        "склоняется), «на Пролетарском» и «на Пролетарском проспекте» "
+                        "(это проспект, а не район). Не меняйте остальные факты."
+                    ),
+                    support_ids=citable_ids,
+                    severity="repair",
+                )
+            )
+
     if place_resolver is not None:
         paragraph_offset = 0
         for section_index, section in enumerate(draft.sections, start=1):
@@ -3384,15 +3471,25 @@ def diagnose_article_quality(
                     )
                 )
         for unit_id, unit_text, unit_support_ids in unit_texts:
-            if non_place_names_as_places(unit_text or "", place_resolver):
+            offending_non_places = non_place_names_as_places(unit_text or "", place_resolver)
+            if offending_non_places:
+                notes: list[str] = []
+                note_lookup = getattr(place_resolver, "non_place_name_note", None)
+                if callable(note_lookup):
+                    notes = [
+                        f"«{name}»: {note_lookup(name)}"
+                        for name in offending_non_places
+                        if note_lookup(name)
+                    ]
                 findings.append(
                     ArticleReaderQualityFinding(
                         code="NON_PLACE_NAME_AS_PLACE",
                         unit_id=unit_id,
                         message=(
-                            "Имя, которое по профилю города не является районом или улицей "
-                            "(обращение, кличка или замаскированное ругательство), подано как место. "
+                            "Имя, которое по профилю города не является подтверждённым местом "
+                            "(улицей, районом или ориентиром), подано как место. "
                             "Уберите его и оставьте сообщение при подтверждённом месте."
+                            + (f" {'; '.join(notes)}" if notes else "")
                         ),
                         support_ids=_citable_support_ids(
                             unit_support_ids, context, material_projection

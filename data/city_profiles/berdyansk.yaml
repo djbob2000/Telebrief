@@ -453,6 +453,17 @@ stable_context:
       note: Улицы «Текла» в Бердянске нет. «По улице текла» — автозамена телефона разбила слово «потекла»; в сообщении «на ртс дали вчера по улице текла» речь о том, что на РТС потекла вода из крана.
       source_refs:
       - editor_2026_12_07
+    - id: unconfirmed_street_mindalnaya
+      name: Миндальная
+      forms:
+      - Миндальная
+      - Миндальной
+      - Миндальную
+      - улица Миндальная
+      - улице Миндальной
+      note: 'Улицы «Миндальная» нет в официальном перечне улиц Бердянска; так может называться улица внутри дачного кооператива за городским реестром. В источнике «а почему на ул. Миндальной нет света?» — ироничный вопрос-подколка, а не сообщение о состоянии улицы. Не называть «Миндальную» подтверждённой городской улицей или местом.'
+      source_refs:
+      - editor_2026_12_15
     street_name_unification:
     - stem: Центральн
       adjective_variants:
@@ -7064,6 +7075,7 @@ sources:
   editor_2026_10_17: Editorial geography note (Gora vs lower city), 2026-10-17
   editor_2026_11_05: Editorial geography note (Azovkabel on Gora; lower town areas; panel blocks are 9-storey, 5-storey are brick; 8-ха is 8 Марта; Щука is masked profanity, not a place), 2026-11-05
   editor_2026_12_07: Editorial geography note (рынок АКЗ is not the Central market; «ростовские дома» are the houses on Ростовская in АКЗ; ЮГМ = Южгидромаш; «по улице текла» is an autocorrect split of «потекла», there is no Текла street; ЮГМ is on the hill but outside the official Нагорная часть; the start of the long Кирова street is next to ЮГМ), 2026-12-07
+  editor_2026_12_15: Editorial geography note (Стекловолокно is «на Стекловолокно», indeclinable; Пролетарский is a prospect, «на Пролетарском»; «улица Миндальная» is not in the official Berdyansk street list and may be a dacha-society street outside it), 2026-12-15
   brd_neighborhood_committees_2021: https://brd.gov.ua/documents/158004-pro-vnesennia-zmin-do-risennia-berdianskoyi-miskoyi-radi-vid-01082002-no-18-pro-nadannia-dozvolu-na-stvorennia-komitetiv-m
   brd_general_plan: https://brd.gov.ua/pages/58950-generalnii-plan-berdianska
   brd_areas_map: https://brd.ua/areas/

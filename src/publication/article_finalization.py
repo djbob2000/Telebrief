@@ -15,7 +15,10 @@ from typing import Any, Callable, Literal, Mapping, Protocol
 from uuid import uuid4
 
 from src.config_loader import PublicationEditorialConfig
-from src.domain.edition_geography import standardize_edition_area_slang
+from src.domain.edition_geography import (
+    normalize_edition_place_government,
+    standardize_edition_area_slang,
+)
 from src.domain.edition_terminology import standardize_edition_terminology
 from src.publication.article_context import ArticleEditorialContext
 from src.publication.article_coverage import ArticleCoveragePlan
@@ -1320,7 +1323,12 @@ def _prepare_text_and_claims(
     citable_unit_ids = _citable_support_ids(all_unit_support_ids, context, material_projection)
     prepared_text = _wrap_supported_organization_names(
         standardize_edition_terminology(
-            standardize_edition_area_slang(repair_chat_kitchen_phrases(text), context.edition_slug),
+            normalize_edition_place_government(
+                standardize_edition_area_slang(
+                    repair_chat_kitchen_phrases(text), context.edition_slug
+                ),
+                context.edition_slug,
+            ),
             context.edition_slug,
         ),
         citable_unit_ids,
@@ -1343,8 +1351,11 @@ def _prepare_text_and_claims(
         for formatted_text in (
             _wrap_supported_organization_names(
                 standardize_edition_terminology(
-                    standardize_edition_area_slang(
-                        repair_chat_kitchen_phrases(claim.text), context.edition_slug
+                    normalize_edition_place_government(
+                        standardize_edition_area_slang(
+                            repair_chat_kitchen_phrases(claim.text), context.edition_slug
+                        ),
+                        context.edition_slug,
                     ),
                     context.edition_slug,
                 ),

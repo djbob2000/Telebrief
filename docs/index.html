@@ -2167,6 +2167,10 @@ sequenceDiagram
 <td><code>UNSUPPORTED_DIGEST_RELATION</code>, <code>VISIBLE_PROSE_FACT_BINDING</code>, <code>VISIBLE_PLACE_FACT_BINDING</code>, <code>UNBOUND_LOCATOR_TRANSFER</code>, <code>NON_PLACE_NAME_AS_PLACE</code>, <code>QUESTION_AS_META_NEWS</code></td>
 </tr>
 <tr>
+<td>Язык текста</td>
+<td><code>UNEXPECTED_SCRIPT_IN_TEXT</code></td>
+</tr>
+<tr>
 <td>Полнота</td>
 <td><code>SELECTED_STORY_COVERAGE</code>, <code>MATERIAL_FACT_COVERAGE</code>, <code>DIGEST_DUPLICATE_REQUIRED_FACT_ID</code></td>
 </tr>
@@ -2334,7 +2338,7 @@ sequenceDiagram
 <li><strong>Поля досье о людях и времени:</strong> у каждой опоры <code>sent_at</code> — время отправления сообщения в локальной зоне издания (в блоке времени записи, <code>d.s</code>); <code>speaker</code> (алиас <code>S1</code>, <code>S2</code>…), <code>reply_to_speaker</code> (алиас автора родительского сообщения ответа) и <code>speaker_gender</code> (<code>f</code>, <code>m</code> или <code>unknown</code> по собственному тексту автора). Внутренние ключи авторов и <code>author_external_id</code> в досье не попадают. Для точных терминов издания добавляется <code>canonical_terms</code> (вариант и каноническое написание). Подготовка статьи и санитайзер дайджеста заменяют вариант на каноническую форму вне прямой речи; короткое название в кавычках («Онэт») — типографика, а не цитата, и тоже исправляется. Улица с несколькими названиями (<code>street_name_unification</code> в профиле: «Центральная», «Карла Маркса», «Тверская») получает в тексте одно название. Падеж берётся из слова «улица» или предлога перед названием. Без них название не меняется. Валидатор прогоняет текст источника через ту же замену, поэтому «на Центральной» в прозе подтверждается источником «на Карла Маркса». Проверка названий в кавычках (<code>quoted_term</code>) сверяет каноническое написание и с вариантом из источника (<code>terminology_variant_spellings</code>). Совет <code>context_theme_hint</code> — тема родительского сообщения или сюжета, когда у опоры нет своей, навигация без статуса факта.</li>
 <li><strong>Ранний отказ:</strong> если у окна нет ни одной текущей опоры <code>PUBLISH</code>, на которую мог бы опереться заголовок или лид, — <code>global_incompleteness</code> без вызова модели.</li>
 <li><strong>Ответ автора:</strong> непригодным считается только пустой или неразборчивый ответ без прозы, а также отказ или служебное сообщение целиком (<code>chat_completion_with_acceptance</code>). Тогда тот же запрос один раз уходит в следующий неиспользованный слот. Короткий текст, нет заголовка или лида, низкое покрытие — не повод для замены: это находки для редактора.</li>
-<li><strong>Подготовка</strong> (<code>prepare_article_draft</code>): нормализация уже подтверждённой атрибуции, пометка «район не указан» для «частного сектора», кавычки вокруг названий заведений, замена «в чатах», «перекличка», «в комментариях» на нейтральные формулировки (<code>article_kitchen.py</code>). Цитаты не меняются, абзацы не удаляются.</li>
+<li><strong>Подготовка</strong> (<code>prepare_article_draft</code>): нормализация уже подтверждённой атрибуции, пометка «район не указан» для «частного сектора», кавычки вокруг названий заведений, замена «в чатах», «перекличка», «в комментариях» на нейтральные формулировки (<code>article_kitchen.py</code>), а также местное управление названиями вне прямой речи: «на Стекловолокно» и «на Пролетарском» (<code>normalize_edition_place_government</code>). Цитаты не меняются, абзацы не удаляются.</li>
 <li><strong>Редактор</strong> (<code>ArticleEditor.edit_draft</code>): правки текста по блокам и структурные операции <code>MOVE</code> (перенос абзаца без изменений), <code>RECOMPOSE</code> (замена разрешённых абзацев), <code>CREATE_SECTION</code> (только если нет подходящего раздела). Идентификаторы блоков действуют один проход и привязаны к отпечатку всего черновика. Все структурные операции ответа применяются атомарно; если полная переоценка нашла новую блокирующую находку или не смогла сопоставить её с изменённым блоком — откат всего пакета. Утверждения переписанного текста заново сопоставляются только с явно разрешёнными опорами.</li>
 <li><strong>Backstop:</strong> блокирующая фактическая находка, указывающая на абзац, может быть снята удалением одного названного предложения; <code>PHANTOM_HEADING_TOPIC</code> — удалением подтемы после двоеточия в заголовке. Затем — полная переоценка; итог <code>sentence_trim_accepted</code> или <code>sentence_trim_rejected</code>.</li>
 <li><strong>Финализация</strong> (<code>ArticleFinalizer</code>): шлюз на точном проверенном кандидате, без удаления цитат и абзацев; рендер сохраняет формулировки.</li>
@@ -2362,13 +2366,13 @@ sequenceDiagram
 <td>Качество для читателя — блокирующие</td>
 <td><code>article_quality_policy.py</code></td>
 <td>Да</td>
-<td><code>CONTRADICTORY_SERVICE_STATE</code>, <code>CONSECUTIVE_DIRECT_SPEECH_ROLL</code>, <code>ARTICLE_PLACE_AREA_MISMATCH</code>, <code>HEADING_AREA_MISMATCH</code>, <code>NON_PLACE_NAME_AS_PLACE</code>, <code>OVERLOADED_ROSTER_PARAGRAPH</code>, <code>MULTI_SENTENCE_ADDRESS_STATUS_ROSTER</code>, <code>DIRECTORY_TIMETABLE_SECTION</code></td>
+<td><code>CONTRADICTORY_SERVICE_STATE</code>, <code>CONSECUTIVE_DIRECT_SPEECH_ROLL</code>, <code>ARTICLE_PLACE_AREA_MISMATCH</code>, <code>HEADING_AREA_MISMATCH</code>, <code>NON_PLACE_NAME_AS_PLACE</code>, <code>UNEXPECTED_SCRIPT_IN_TEXT</code>, <code>OVERLOADED_ROSTER_PARAGRAPH</code>, <code>MULTI_SENTENCE_ADDRESS_STATUS_ROSTER</code>, <code>DIRECTORY_TIMETABLE_SECTION</code></td>
 </tr>
 <tr>
 <td>Качество для читателя — правки</td>
 <td><code>article_quality_policy.py</code></td>
 <td>Нет: редактору или диагностика</td>
-<td><code>QUOTE_ROLL_PARAGRAPH</code>, <code>HEADING_AREA_SCOPE</code>, <code>THEME_MISMATCHED_SECTION</code>, <code>COLLOQUIAL_AUTHOR_PROSE</code>, <code>PRIVATE_SECTOR_AREA_UNSPECIFIED</code>, <code>REPEATED_CENTRAL_THESIS</code>, <code>MISSING_DEVELOP_STORY</code> (только «готовность неполная»), <code>RELATIVE_TIME_COPIED</code>, <code>REDUNDANT_PARAGRAPH</code>, <code>UNFRAMED_CONFLICTING_ACCOUNTS</code>, <code>ORDINAL_DURATION_INFLATED</code>, <code>HEDGE_DROPPED</code>, <code>PLURAL_SOURCE_INFLATION</code>, <code>UNSUPPORTED_SPEAKER_GENDER</code>, <code>QUOTE_STARTS_AFTER_MASK</code>, <code>PROFANITY_IN_ARTICLE</code></td>
+<td><code>QUOTE_ROLL_PARAGRAPH</code>, <code>HEADING_AREA_SCOPE</code>, <code>LOCAL_PLACE_GOVERNMENT</code>, <code>THEME_MISMATCHED_SECTION</code>, <code>COLLOQUIAL_AUTHOR_PROSE</code>, <code>PRIVATE_SECTOR_AREA_UNSPECIFIED</code>, <code>REPEATED_CENTRAL_THESIS</code>, <code>MISSING_DEVELOP_STORY</code> (только «готовность неполная»), <code>RELATIVE_TIME_COPIED</code>, <code>REDUNDANT_PARAGRAPH</code>, <code>UNFRAMED_CONFLICTING_ACCOUNTS</code>, <code>ORDINAL_DURATION_INFLATED</code>, <code>HEDGE_DROPPED</code>, <code>PLURAL_SOURCE_INFLATION</code>, <code>UNSUPPORTED_SPEAKER_GENDER</code>, <code>QUOTE_STARTS_AFTER_MASK</code>, <code>PROFANITY_IN_ARTICLE</code></td>
 </tr>
 </tbody>
 </table>
@@ -2448,7 +2452,7 @@ sequenceDiagram
 </div>
 <p>Профиль длины (<code>derive_article_length_profile</code>): «тонкий» день — не больше 4 сюжетов или 8 опор <code>PUBLISH</code>, «стандартный» — до 10 сюжетов или 24 опор, иначе «насыщенный». Счётчики богатства композиции — контекст для автора, не квота и не шлюз.</p>
 <h3>Версии логики</h3>
-<p><code>ARTICLE_WRITER_CONTEXT_VERSION = &quot;event-article-context-v7-speaker-send-time&quot;</code> (досье), <code>ARTICLE_READER_QUALITY_VERSION = &quot;article-reader-quality-v13&quot;</code> (реестр качества), <code>ARTICLE_NARRATIVE_PROMPT_VERSION = &quot;event-article-narrative-v16-fidelity-rules&quot;</code> (промпт автора). Версии записываются в метаданные попыток и публикации. Смена версии не переписывает уже вышедшие статьи; сравнение «до/после» на замороженном прогоне проверяет только текущий код.</p>
+<p><code>ARTICLE_WRITER_CONTEXT_VERSION = &quot;event-article-context-v7-speaker-send-time&quot;</code> (досье), <code>ARTICLE_READER_QUALITY_VERSION = &quot;article-reader-quality-v14-script-and-place-grammar&quot;</code> (реестр качества), <code>ARTICLE_NARRATIVE_PROMPT_VERSION = &quot;event-article-narrative-v17-language-integrity&quot;</code> (промпт автора). Версии записываются в метаданные попыток и публикации. Смена версии не переписывает уже вышедшие статьи; сравнение «до/после» на замороженном прогоне проверяет только текущий код.</p>
 <h3>Failure scenarios (Сценарии ошибок и обработка сбоев)</h3>
 <div class="tw">
 <table>
@@ -3442,6 +3446,11 @@ erDiagram
 <td>Повышение <code>TRIAGE_VERSION</code> (сейчас <code>v20</code>) на выкладке переобрабатывает активное окно 72 ч через Gate</td>
 <td>Платные вызовы модели и задержка выпуска после деплоя; без согласования не делать</td>
 <td>Выкладывать вне слота хроники 16:35 и при отсутствии активных заявок; заранее согласовать объём вызовов</td>
+</tr>
+<tr>
+<td>Китайские модели-писатели иногда вставляют в русский текст слово иероглифами. Блокирующая находка <code>UNEXPECTED_SCRIPT_IN_TEXT</code> не даёт опубликовать такой текст, но исправление зависит от редактора или повторного прогона</td>
+<td>Если редактор не заменит фрагмент, статья отклоняется и выпуск остаётся без материала</td>
+<td>Оставить блокировку; при частых повторах выбрать основным слотом писателя модель без таких срывов</td>
 </tr>
 </tbody>
 </table>

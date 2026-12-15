@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # Patterns matching meta-omission phrases where weaker LLMs explain what they omitted
 _PARENTHETICAL_META_OMISSION_RE = re.compile(
@@ -44,3 +45,34 @@ def strip_leaked_meta_omissions(text: str) -> str:
     cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
     cleaned = re.sub(r"[ ]{2,}", " ", cleaned)
     return cleaned.strip()
+
+
+def _is_unexpected_script_letter(char: str) -> bool:
+    """True for a letter outside the Latin and Cyrillic alphabets.
+
+    Punctuation, digits, symbols and emoji are not letters and never match.
+    """
+    if not char.isalpha():
+        return False
+    name = unicodedata.name(char, "")
+    return not name.startswith(("LATIN ", "CYRILLIC "))
+
+
+def unexpected_script_fragments(text: str) -> tuple[str, ...]:
+    """Return runs of letters from alphabets other than Latin and Cyrillic.
+
+    A Russian-language publication can legitimately contain Latin brand names
+    and Cyrillic text. Chinese characters (or another script) are a model slip,
+    not published prose, and are reported here as exact fragments.
+    """
+    if not text:
+        return ()
+    fragments: list[str] = []
+    current: list[str] = []
+    for char in text + " ":
+        if _is_unexpected_script_letter(char):
+            current.append(char)
+        elif current:
+            fragments.append("".join(current))
+            current = []
+    return tuple(dict.fromkeys(fragments))

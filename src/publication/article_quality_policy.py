@@ -113,6 +113,20 @@ _POLICIES: dict[str, ArticleQualityFindingPolicy] = {
         "block_publication",
         "A paragraph assigns a place or street to the wrong area.",
     ),
+    "UNEXPECTED_SCRIPT_IN_TEXT": ArticleQualityFindingPolicy(
+        "language_integrity",
+        "blocking",
+        "unit",
+        "block_publication",
+        "A unit contains a word or characters from an alphabet other than Cyrillic or Latin.",
+    ),
+    "LOCAL_PLACE_GOVERNMENT": ArticleQualityFindingPolicy(
+        "geography_precision",
+        "repair",
+        "unit",
+        "repair_recommended",
+        "A known local place name uses the wrong preposition or declined form.",
+    ),
     "HEADING_AREA_MISMATCH": ArticleQualityFindingPolicy(
         "geography_consistency",
         "blocking",
@@ -132,7 +146,7 @@ _POLICIES: dict[str, ArticleQualityFindingPolicy] = {
         "blocking",
         "unit",
         "block_publication",
-        "A profile non-place name (an address, nickname or masked swear word) is presented as a place.",
+        "A word the profile lists as not a place (an address, nickname, masked swear word or unconfirmed street) is presented as a place.",
     ),
     "ARTICLE_AREA_BEFORE_STREET_ORDER": ArticleQualityFindingPolicy(
         "geography_precision",
