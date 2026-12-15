@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
 ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v16-fidelity-rules"
-DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v24-no-report-disclaimers"
+DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v25-no-exchange-narration"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
     "In reporting metadata, reply-parent, parent message and «родительское сообщение» "
@@ -218,6 +218,12 @@ DIGEST_ITEM_COMPOSITION_GUIDE = """Digest item composition:
   автора', 'не подтверждено', 'место не указано', 'точный охват не установлен' or
   'не уточняя срок'. When a place or duration is unknown, simply do not state one; an
   unlocated household report stays scoped to that resident ('у него дома').
+- Never narrate the exchange between residents: no 'участник обсуждения', 'в обсуждении
+  пишут', 'в ответ на вопрос', 'в старом ответе говорилось' or 'автор ссылается на
+  новость'. Write what is known and who reports it ('по словам жителя').
+- State a shared condition or schedule once per rubric. Do not give a second item to
+  a service whose absence another item already reports; add the new place, time or
+  difference to that item.
 - Chat irony, jokes and wishes are not service reports: 'теперь и газ осталось
   подрубить' means gas has not been cut yet. Report only the plainly stated parts
   of such a message. Do not mention the joked-about service from it at all: no

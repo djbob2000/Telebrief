@@ -94,9 +94,11 @@ sequenceDiagram
 | Полнота | `SELECTED_STORY_COVERAGE`, `MATERIAL_FACT_COVERAGE`, `DIGEST_DUPLICATE_REQUIRED_FACT_ID` |
 | Кухня сбора и мусор | `SOURCE_META_NARRATION`, `SOURCE_PROCESS_DESCRIPTION`, `CHAT_SLANG_OR_METADATA`, `CLASSIFIED_AD_LEAK`, `DIRECTORY_PAYLOAD_DOMINANCE`, `RAW_TECHNICAL_TOKEN` |
 | Размер и форма поста | `TELEGRAM_SINGLE_POST_LIMIT`, `TELEGRAM_ENTITY_OFFSETS` |
-| Предупреждения для редактора (сами по себе не блокируют) | `DIGEST_OVER_BUDGET`, `OVERLONG_SYNTHESIS`, `FRAGMENTED_SERVICE_REPORTS`, `REPETITIVE_GENERIC_HEADLINES`, `DUPLICATED_ATTRIBUTION`, `REPEATED_SUPPORTED_MEASUREMENT`, `DUPLICATE_LEADING_EMOJI` |
+| Предупреждения для редактора (сами по себе не блокируют) | `DIGEST_OVER_BUDGET`, `OVERLONG_SYNTHESIS`, `FRAGMENTED_SERVICE_REPORTS`, `REPETITIVE_GENERIC_HEADLINES`, `DUPLICATED_ATTRIBUTION`, `REPEATED_SUPPORTED_MEASUREMENT`, `REPEATED_SCHEDULE`, `DUPLICATE_LEADING_EMOJI` |
 
 </div>
+
+До проверки `sanitize_digest_narrative_draft` без вызова модели убирает следы переписки вне прямых цитат: «участник обсуждения» становится «жителем» в той же форме, «жители в обсуждении пишут» — «жители пишут». Заголовок удаляется, если тело начинается с него же или состоит из одной фразы, которая ничего к нему не добавляет. Указание на источник при этом сохраняется. Остальное (`SOURCE_META_NARRATION`, один график дважды в пункте, отсутствие одной услуги в двух коротких пунктах, когда о нём уже сказано по всему городу) передаётся редактору и само по себе не блокирует выпуск.
 
 Связка, которую нельзя проверить детерминированно, помечается `NOT_EVALUATED`, а не «проверено».
 

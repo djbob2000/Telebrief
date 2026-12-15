@@ -16,6 +16,7 @@ from src.publication.article_claims import (
     extract_concrete_claims,
     find_unsupported_claims,
 )
+from src.publication.article_kitchen import neutral_participant
 from src.publication.digest_fact_labels import FACT_LABEL_INSTRUCTION, fact_labels_for_plan
 from src.publication.digest_place_areas import non_place_fields, place_area_hints
 from src.publication.digest_presentation import (
@@ -50,7 +51,7 @@ DIGEST_FREQUENCY_SCOPE_GUIDANCE = (
 )
 
 DIGEST_COMPOSITION_MEMBERSHIP_VERSION = "digest_membership_v3"
-DIGEST_NARRATIVE_SANITIZER_VERSION = "digest_sanitizer_v1_attribution_agreement"
+DIGEST_NARRATIVE_SANITIZER_VERSION = "digest_sanitizer_v2_discussion_traces"
 
 _INTERNAL_LEAKAGE_RE = re.compile(r"\[(?:story:\d+|SUPPORT\s+\d+|ref-\d+|tg:\S+)\]", re.IGNORECASE)
 _DIGEST_ATTRIBUTION_RE = re.compile(
@@ -159,6 +160,70 @@ def _strip_redundant_headline_from_body(headline: str, body: str) -> str:
     return norm_b
 
 
+_HEADLINE_ATTRIBUTION_SUFFIX_RE = re.compile(
+    r"\s*[,—–-]\s*(?:сообща(?:ют|ет)|пиш(?:ут|ет)|говор(?:ят|ит)|отмеча(?:ют|ет)|жалу(?:ются|ется))"
+    r"\s+(?:местн(?:ые|ый)\s+)?(?:жител(?:и|ь)|горожан(?:е|ин))[.!]?$",
+    re.IGNORECASE,
+)
+
+
+def _drop_headline_that_opens_body(headline: str, body: str) -> tuple[str, str]:
+    """Drop «X, сообщают жители» when the body itself opens with the statement X.
+
+    The attribution is kept: if the body has none, it moves into the body with
+    the same wording and the same number of speakers.
+    """
+    suffix = _HEADLINE_ATTRIBUTION_SUFFIX_RE.search(headline or "")
+    if suffix is None:
+        return headline, body
+    core = headline[: suffix.start()].strip()
+    prefix = _BODY_ATTRIBUTION_PREFIX_RE.match(body)
+    opening = body[prefix.end() :] if prefix else body
+    rest = opening[len(core) :]
+    if not core or opening[: len(core)].casefold() != core.casefold():
+        return headline, body
+    if rest.strip() and not re.match(r"\s*[.,;!]", rest):
+        return headline, body
+    if prefix:
+        return "", body
+    return "", f"{core}{suffix.group().rstrip('.!')}{rest or '.'}"
+
+
+_RESTATEMENT_ATTRIBUTION_RE = re.compile(
+    r"\bпо\s+(?:сообщени\w+|словам|информации|данным)\s+(?:\w+\s+)?(?:жител\w+|горожан\w*|очевидц\w+)"
+    r"|\b(?:сообща\w+|пиш\w+|говор\w+)\s+(?:жител\w+|горожан\w*)"
+    r"|\b(?:жител\w+|горожан\w*)\s+(?:сообща\w+|пиш\w+|говор\w+|отмеча\w+)",
+    re.IGNORECASE,
+)
+_RESTATEMENT_STOPWORDS = frozenset({"что", "как", "для", "при", "или", "это", "нет", "без", "есть"})
+
+
+def _headline_restates_whole_body(headline: str, body: str) -> bool:
+    """Whether a one-sentence body says only what its headline already said.
+
+    A headline that names the point of a longer passage, or whose sentence adds
+    a cause, place or figure, stays: it helps scanning. So does a quoted headline.
+    """
+    if _HEADLINE_QUOTED_SPAN_RE.search(headline or ""):
+        return False
+    if len(re.split(r"(?<=[.!?])\s+", (body or "").strip())) != 1:
+        return False
+
+    def stems(text: str) -> set[str]:
+        plain = _RESTATEMENT_ATTRIBUTION_RE.sub(" ", text or "").casefold().replace("ё", "е")
+        return {
+            word if word.isdigit() else word[:5]
+            for word in re.findall(r"[^\W\d_]{3,}|\d+", plain)
+            if word not in _RESTATEMENT_STOPWORDS
+        }
+
+    head, sentence = stems(headline), stems(body)
+    if len(head) < 2 or not head <= sentence:
+        return False
+    added = sentence - head
+    return len(added) <= 1 and not any(word.isdigit() for word in added)
+
+
 def _fix_redundant_headline_and_body(
     headline: str,
     body: str,
@@ -166,6 +231,10 @@ def _fix_redundant_headline_and_body(
 ) -> tuple[str, str]:
     """Ensure headline and body do not trigger REDUNDANT_HEADLINE_IN_BODY."""
     from src.publication.digest_quality_diagnostics import _check_redundant_headline_in_body
+
+    headline, body = _drop_headline_that_opens_body(headline, body)
+    if _headline_restates_whole_body(headline, body):
+        return "", body
 
     # For one complete observation, retain the entire body (and attribution)
     # rather than manufacturing a second version or trimming factual prose.
@@ -299,6 +368,26 @@ def _fix_duplicated_attribution(headline: str, body: str) -> tuple[str, str]:
     return headline, body
 
 
+# An exchange between residents is collection kitchen, like the chat itself. Only a
+# participant or a resident next to the word is rewritten: «в обсуждении бюджета»
+# can be a real public discussion and stays.
+_DISCUSSION = r"(?:обсуждени(?:и|ях)|переписк(?:е|ах)|беседе)"
+_RESIDENT = r"(?:жител(?:ь|и)|жительниц(?:а|ы)|горожан(?:е|ин|ка)|очевид(?:ец|цы))"
+_DISCUSSION_PARTICIPANT_RE = re.compile(
+    r"\b(участник[а-я]*|участниц[а-я]*)\s+(?:чата|обсуждени[яй]|переписки|беседы)\b",
+    re.IGNORECASE,
+)
+_RESIDENT_IN_DISCUSSION_RE = re.compile(rf"\b({_RESIDENT})\s+в\s+{_DISCUSSION}\b", re.IGNORECASE)
+_DISCUSSION_BEFORE_RESIDENT_RE = re.compile(
+    rf"\bв\s+{_DISCUSSION}\s+(?={_RESIDENT}\b)", re.IGNORECASE
+)
+_OLD_ANSWER_RE = re.compile(
+    r"\bв\s+(?:старом|прежнем|давнем|более\s+раннем|раннем)\s+ответе\s+на\s+вопрос\s+"
+    r"(об?\s+[^,.;:]{2,60}?)\s+(?:говорилось|сообщалось|отмечалось),\s*что\b",
+    re.IGNORECASE,
+)
+
+
 def _fix_chat_leaks_unquoted(text: str) -> str:
     """Normalize internal chat/channel references to natural journalistic attribution."""
     if not text:
@@ -415,9 +504,14 @@ def _fix_chat_leaks_unquoted(text: str) -> str:
         t,
         flags=re.IGNORECASE,
     )
-    # 4. "участник(и) чата" -> "жители / очевидцы"
-    t = re.sub(r"\bучастники?\s+чата\b", "жители", t, flags=re.IGNORECASE)
-    t = re.sub(r"\bучастников\s+чата\b", "жителей", t, flags=re.IGNORECASE)
+    # 4. "участник(и) чата / обсуждения" -> "житель / жители" in the same form
+    t = _DISCUSSION_PARTICIPANT_RE.sub(neutral_participant, t)
+    # 5. "жители в обсуждении пишут" -> "жители пишут"
+    t = _RESIDENT_IN_DISCUSSION_RE.sub(r"\1", t)
+    t = _DISCUSSION_BEFORE_RESIDENT_RE.sub("", t)
+    # 6. "В старом ответе на вопрос об отоплении говорилось, что" keeps the topic
+    # and the past framing, but not the message exchange.
+    t = _OLD_ANSWER_RE.sub(r"Ранее \1 говорилось, что", t)
     t = re.sub(r"\bперекличк[а-я]*\b", "сообщения жителей", t, flags=re.IGNORECASE)
     # Clean whitespace and ensure sentence starts with uppercase
     t = re.sub(r"\s{2,}", " ", t).strip()

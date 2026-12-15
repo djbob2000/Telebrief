@@ -2180,11 +2180,12 @@ sequenceDiagram
 </tr>
 <tr>
 <td>Предупреждения для редактора (сами по себе не блокируют)</td>
-<td><code>DIGEST_OVER_BUDGET</code>, <code>OVERLONG_SYNTHESIS</code>, <code>FRAGMENTED_SERVICE_REPORTS</code>, <code>REPETITIVE_GENERIC_HEADLINES</code>, <code>DUPLICATED_ATTRIBUTION</code>, <code>REPEATED_SUPPORTED_MEASUREMENT</code>, <code>DUPLICATE_LEADING_EMOJI</code></td>
+<td><code>DIGEST_OVER_BUDGET</code>, <code>OVERLONG_SYNTHESIS</code>, <code>FRAGMENTED_SERVICE_REPORTS</code>, <code>REPETITIVE_GENERIC_HEADLINES</code>, <code>DUPLICATED_ATTRIBUTION</code>, <code>REPEATED_SUPPORTED_MEASUREMENT</code>, <code>REPEATED_SCHEDULE</code>, <code>DUPLICATE_LEADING_EMOJI</code></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p>До проверки <code>sanitize_digest_narrative_draft</code> без вызова модели убирает следы переписки вне прямых цитат: «участник обсуждения» становится «жителем» в той же форме, «жители в обсуждении пишут» — «жители пишут». Заголовок удаляется, если тело начинается с него же или состоит из одной фразы, которая ничего к нему не добавляет. Указание на источник при этом сохраняется. Остальное (<code>SOURCE_META_NARRATION</code>, один график дважды в пункте, отсутствие одной услуги в двух коротких пунктах, когда о нём уже сказано по всему городу) передаётся редактору и само по себе не блокирует выпуск.</p>
 <p>Связка, которую нельзя проверить детерминированно, помечается <code>NOT_EVALUATED</code>, а не «проверено».</p>
 <p>Число или время сверяется с фактом о том же месте. Если этот факт значения не содержит, проверка ищет его в фактах пункта, у которых место не распознано (ответ «не было уже 10 дней» на вопрос об улице). Найденное значение получает <code>RISK_FIELD_FACT_BINDING</code> и не блокирует выпуск. Значение, которого нет ни в одном таком факте или которое принадлежит факту о другом месте, блокируется как <code>UNSUPPORTED_CONCRETE_CLAIM</code>.</p>
 <h3>Output (Выходные данные и изменение состояния)</h3>
@@ -3097,7 +3098,7 @@ erDiagram
 <tbody>
 <tr>
 <td><code>OPENROUTER_MODEL</code></td>
-<td>Слоты публикации через запятую: основной <code>deepseek/deepseek-v4.1-flash-1017:floor</code>, резервные <code>openai/gpt-6-luna</code>, <code>anthropic/claude-haiku-5.5</code></td>
+<td>Слоты публикации через запятую: первый основной, остальные резервные по порядку. Какая модель работает сейчас, определяет только <code>.env</code></td>
 </tr>
 <tr>
 <td><code>OPENROUTER_PROCESSING_MODEL</code></td>

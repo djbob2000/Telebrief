@@ -1252,7 +1252,8 @@ Use deterministic validation and traceable evidence instead.
 Model declarations are configured exclusively via `.env`, NEVER in `config.yaml`.
 `config.yaml` must not declare `ai_model`.
 
-- **Primary Model**: `OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash-1017:floor,openai/gpt-6-luna,anthropic/claude-haiku-5.5` (comma-separated slots: primary, then fallbacks). `deepseek/deepseek-v4.1-flash-1017:floor` is always the primary slot; `openai/gpt-6-luna` is the backup. `OPENROUTER_PROCESSING_MODEL` pins background processing (chronicle, Gate, enrichment) to the same deepseek model.
+- `OPENROUTER_MODEL` holds comma-separated slots: the first one is primary, the rest are fallbacks in order. `OPENROUTER_PROCESSING_MODEL` pins background processing (chronicle, Gate, enrichment).
+- The value in `.env` is the only source of truth for which model runs. Do not write concrete model names in this file or in the architecture docs as the current choice, and do not treat a model named elsewhere as a requirement.
 
 **STRICT MODEL ALLOWLIST**:
 - Telebrief strictly enforces a runtime allowlist in `src/ai_providers.py` (`validate_model_allowed`).

@@ -12,7 +12,7 @@ from src.publication.digest_place_areas import non_places_presented_as_places
 from src.publication.evidence import PublicationEvidence
 from src.publication.profanity_terms import PROFANITY_AND_ABUSE_RE
 
-DIGEST_DIAGNOSTICS_VERSION = "digest-diagnostics-v18-report-disclaimers"
+DIGEST_DIAGNOSTICS_VERSION = "digest-diagnostics-v19-discussion-and-repetition"
 
 _NAMED_CHAT_META = re.compile(r"\b(?:в|из)\s+(?:[а-яё-]+\s+){0,2}чат[аеу]\b", re.IGNORECASE)
 
@@ -112,7 +112,14 @@ _SOURCE_META_NARRATION_RE = re.compile(
     r"не\s+уточняя\s+(?:срок\w*|продолжительност\w*|мест\w*)|"
     r"не\s+подтвержд[её]нн\w*\s+(?:общегородск\w*\s+)?картин\w*|"
     r"это\s+(?:его|её|ее)\s+оценк\w*|"
-    r"в\s+сообщени\w*\s+нет\b)\b",
+    r"в\s+сообщени\w*\s+нет|"
+    # The exchange between residents instead of its content (run 470).
+    r"(?:в\s+(?:\w+\s+)?ответе?|отвечая)\s+на\s+(?:вопрос\w*|уточнени\w*)|"
+    r"на\s+уточнени[ея]|на\s+вопрос\w*[^.!?;\n]{0,80}\bответил\w*|"
+    r"автор\w*\s+(?:ссыла\w*|сообщени\w*)|"
+    r"участни(?:к|ц)\w*\s+(?:обсужден\w*|переписк\w*|бесед\w*)|"
+    r"(?:один|одна|другой|другая)\s+(?:из\s+участни\w+|участни(?:к|ца))\s+"
+    r"(?:пиш\w*|спрашив\w*|сообща\w*|говор\w*|отвеча\w*|уточня\w*))\b",
     re.IGNORECASE,
 )
 _CLASSIFIED_AD_RE = re.compile(
@@ -394,6 +401,63 @@ def fragmented_power_synthesis_item_indexes(
     return tuple(sorted(indexes))
 
 
+# Each service here has at most a few shutdown reports a day. Two short items on the
+# same missing service read as a repeat; electricity has its own finding above.
+_MISSING_SERVICES = {
+    "heating": r"(?:отоплени\w*|тепла)",
+    "water": r"(?:воды|водоснабжени\w*)",
+    "gas": r"(?:газа|газоснабжени\w*)",
+}
+_ABSENCE_RES = {
+    # «нет света и отопления» and «отопления нет»; a comma ends the list, so
+    # «нет света, газ есть» does not mark gas.
+    service: re.compile(
+        rf"\b(?:нет|без)\s+(?:\w+\s+(?:и\s+)?){{0,3}}?{word}\b|\b{word}\s+(?:\w+\s+)?нет\b",
+        re.IGNORECASE,
+    )
+    for service, word in _MISSING_SERVICES.items()
+}
+_SHORT_SERVICE_ITEM_CHARS = 250
+_WHOLE_CITY_RE = re.compile(r"\b(?:по\s+всему|во\s+вс[её]м|весь)\s+город", re.IGNORECASE)
+
+
+def repeated_outage_item_indexes(items: Sequence[Any]) -> tuple[int, ...]:
+    """Find short items that repeat a service outage already reported city-wide.
+
+    Reports about two named places stay separate: each is its own news.
+    """
+    found: set[int] = set()
+    for pattern in _ABSENCE_RES.values():
+        indexes = [i for i, it in enumerate(items) if pattern.search(f"{it.headline}. {it.body}")]
+        short = [i for i in indexes if len(items[i].body) < _SHORT_SERVICE_ITEM_CHARS]
+        if len(short) > 1 and any(
+            _WHOLE_CITY_RE.search(f"{items[i].headline}. {items[i].body}") for i in indexes
+        ):
+            found.update(short)
+    return tuple(sorted(found))
+
+
+_SCHEDULE_DATES_RE = re.compile(
+    r"\b(?:с\s+)?(\d{1,2})\s*(?:[-–—]|по|до)\s*(\d{1,2})\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)",
+    re.IGNORECASE,
+)
+_SCHEDULE_HOURS_RE = re.compile(r"\bс\s+(\d{1,2}:\d{2})\s+до\s+(\d{1,2}:\d{2})")
+
+
+def _repeated_schedule(body: str) -> str:
+    """Return a schedule (dates and hours) that one item states in two sentences."""
+    seen: set[tuple[str, ...]] = set()
+    for sentence in re.split(r"(?<=[.!?;])\s+", body):
+        dates, hours = _SCHEDULE_DATES_RE.search(sentence), _SCHEDULE_HOURS_RE.search(sentence)
+        if not dates or not hours:
+            continue
+        key = (*dates.groups(), *(value.zfill(5) for value in hours.groups()))
+        if key in seen:
+            return f"{key[0]}–{key[1]}, {key[2]}–{key[3]}"
+        seen.add(key)
+    return ""
+
+
 _VOLTAGE_DETAIL_RE = re.compile(
     r"(?<![\d:])(?P<first>\d{2,3})(?:\s*[-–—]\s*(?P<second>\d{2,3}))?"
     r"\s*(?:вольт(?:а|ов)?|в)(?![а-яёa-z])",
@@ -519,7 +583,38 @@ def audit_digest_prose_quality(
                         headline=block.items[item_index].headline,
                     )
                 )
+        for item_index in repeated_outage_item_indexes(block.items):
+            if item_index in power_item_indexes:
+                continue
+            warnings.append(
+                DigestQualityWarning(
+                    code="FRAGMENTED_SERVICE_REPORTS",
+                    message=(
+                        "Several short items of this rubric report the same missing service "
+                        "(heating, water or gas). Combine them into one item: state the shared "
+                        "condition once, then keep each place, time, speaker and difference."
+                    ),
+                    block_id=block.block_id,
+                    item_index=item_index,
+                    headline=block.items[item_index].headline,
+                )
+            )
         for idx, item in enumerate(block.items):
+            repeated_schedule = _repeated_schedule(item.body)
+            if repeated_schedule:
+                warnings.append(
+                    DigestQualityWarning(
+                        code="REPEATED_SCHEDULE",
+                        message=(
+                            f"The item states the same schedule ({repeated_schedule}) in two "
+                            "sentences. State it once and join the facts that share it; keep "
+                            "every distinct place, cause and source."
+                        ),
+                        block_id=block.block_id,
+                        item_index=idx,
+                        headline=item.headline,
+                    )
+                )
             unquoted_text = _ATTRIBUTION_QUOTED_SPAN_RE.sub(" ", f"{item.headline} {item.body}")
             if _ATTRIBUTION_AGREEMENT_RE.search(unquoted_text):
                 warnings.append(

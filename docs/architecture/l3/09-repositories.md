@@ -77,7 +77,7 @@ group: "Платформа"
 
 | Настройка | Для чего |
 | --- | --- |
-| `OPENROUTER_MODEL` | Слоты публикации через запятую: основной `deepseek/deepseek-v4.1-flash-1017:floor`, резервные `openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` |
+| `OPENROUTER_MODEL` | Слоты публикации через запятую: первый основной, остальные резервные по порядку. Какая модель работает сейчас, определяет только `.env` |
 | `OPENROUTER_PROCESSING_MODEL` | Фоновая обработка через OpenRouter: Gate, Rich Analysis, хроника; работает как фолбэк фонового шлюза TokenHarbor. Пул `openrouter/free` вызывается без reasoning: часть его free-моделей тратит весь бюджет стадии на рассуждения и возвращает пустой ответ |
 | `ORCAROUTER_MODEL` | Слоты публикации при провайдере `orcarouter`: тот же OpenRouter-клиент, но через `https://api.orcarouter.ai/v1` с ключом `ORCAROUTER_API_KEY` |
 | `TOKENHARBOR_MODEL` | Слоты публикации при провайдере `tokenharbor`: тот же OpenRouter-клиент, но через `https://tokenharbor.ai/v1` с ключом `TOKENHARBOR_API_KEY`. Free-модели (`deepseek-v4.1-flash:free`) берут из 7-дневного аллоуэнса аккаунта. Лимит запросов: 60 в минуту и 1800 в час. Суточного лимита у аккаунта нет |

@@ -68,7 +68,8 @@ def _match_case(source: str, replacement: str) -> str:
     return replacement
 
 
-def _replace_participant(match: re.Match[str]) -> str:
+def neutral_participant(match: re.Match[str]) -> str:
+    """Replace «участник …» (group 1) with «житель» in the same case and number."""
     word = match.group(1)
     replacement = _PARTICIPANT_FORMS.get(word.lower())
     if replacement is None:
@@ -99,7 +100,7 @@ _REPAIRS: tuple[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]], ..
     ),
     (
         re.compile(r"\b(участник[а-я]*|участниц[а-я]*)\s+чата\b", re.IGNORECASE),
-        _replace_participant,
+        neutral_participant,
     ),
     (re.compile(r"\bперекличк[а-я]*\b", re.IGNORECASE), _replace_rollcall),
 )
