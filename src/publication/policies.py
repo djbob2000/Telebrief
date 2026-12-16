@@ -20,7 +20,7 @@ from src.publication.repository import PublicationPolicyRepository
 logger = logging.getLogger(__name__)
 
 DIGEST_EDITORIALIZER_PROMPT_VERSION = "digest-editorializer-v22-item-cohesion"
-DIGEST_EDITOR_PROMPT_VERSION = "digest-editor-v5-no-exchange-narration"
+DIGEST_EDITOR_PROMPT_VERSION = "digest-editor-v6-unsupported-quote-repair"
 
 ARTICLE_PUBLICATION_TYPES: frozenset[str] = frozenset(
     {
