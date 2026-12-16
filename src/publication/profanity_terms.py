@@ -27,7 +27,9 @@ PROFANITY_AND_ABUSE_RE = re.compile(
     r"срак\w*|"
     r"г[іие]вн\w*|"
     r"дерьм\w*|"
-    r"хер\w*|"
+    # Only the vulgar word and its real forms. A bare prefix also matched street names
+    # such as Херсонская (run 476), which the digest then could never publish.
+    r"хер(?:ня|ни|ню|ней|нёй|ов\w*|ак\w*|ач\w*)?|"
     r"жоп\w*"
     r")\b",
     re.IGNORECASE,
