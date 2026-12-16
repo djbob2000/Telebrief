@@ -6897,6 +6897,7 @@ stable_context:
     architecture:
     - Concrete-panel (prefabricated) apartment blocks in the city are nine storeys tall; the city has no five-storey panel blocks.
     - Five-storey apartment blocks are brick buildings, never concrete-panel ones.
+    - Apartment blocks, panel and brick alike, usually have painted facades in light soft colours, for example pale green or pale pink; bare grey blocks are relatively rare. When an apartment block is shown, name one such colour for its walls, describe the walls as painted rather than as grey or bare concrete, and do not give every block the same colour.
     - Private houses (частный сектор) in the city are often painted in soft pastel colours, for example pale green or pink. When a private house is shown, choose one such colour for it and do not paint every house the same colour.
     source_refs:
     - editor_2026_11_05
