@@ -252,6 +252,7 @@ def classify_message_classified(text: str) -> str | None:
 
 
 _PIN_LABEL_PATTERN = re.compile(r"^\s*[📍📌🗺]\ufe0f?\s*(?P<label>[^\n]{1,60})$")
+_PIN_LINE_PATTERN = re.compile(r"^[📍📌🗺]\ufe0f?\s*\S")
 _EVENT_OR_STATE_WORD = re.compile(
     r"\b(?:не|нет|есть|был\w*|будет|дали|да[её]т|включ\w*|отключ\w*|работа\w*|"
     r"свет\w*|вод\w*|газ\w*|связ\w*|интернет\w*|прил[её]т\w*|взрыв\w*|пожар\w*|"
@@ -270,6 +271,16 @@ def is_bare_location_label(text: str) -> bool:
         return False
     label = match.group("label")
     return len(label.split()) <= 6 and _EVENT_OR_STATE_WORD.search(label) is None
+
+
+def is_pinned_address_line(text: str) -> bool:
+    """A pinned place or street range ("📍 от улицы А до улицы Б;") with no event of its own."""
+    line = text.strip()
+    return (
+        "\n" not in line
+        and _PIN_LINE_PATTERN.match(line) is not None
+        and _EVENT_OR_STATE_WORD.search(line) is None
+    )
 
 
 def is_directory_payload(text: str) -> bool:

@@ -69,6 +69,7 @@ from src.processing.response_envelope import (
     EnvelopeAttempt,
     complete_json_envelope,
 )
+from src.processing.source_wording import restore_payload_source_wording
 from src.repositories.event_clusters import EventClusterRepository
 
 logger = logging.getLogger(__name__)
@@ -1678,6 +1679,7 @@ class StoryTriageService:
                     parsed_payload = parse_event_payload(
                         raw_brief, allowed_fragment_ids=allowed_fids
                     )
+                    parsed_payload = restore_payload_source_wording(parsed_payload, story_own_texts)
                     decomposed = decompose_mixed_outage_evidence(parsed_payload, story_frag_texts)
                     brief_payload = normalize_question_evidence(decomposed)
                     pre_service_normalization = brief_payload

@@ -1,7 +1,9 @@
-"""Recognize a resident's outage complaint that names no place at all.
+"""Recognize a resident's service remark that names no place at all.
 
 A report with no location tells a digest reader nothing: the speaker may live
-anywhere. The check is deliberately closed. Every word of the reported fact must
+anywhere. That covers an outage complaint, a private account («договор есть, газ
+подключён»), undated works and a bare duration that no longer says which service it
+is about. The check is deliberately closed. Every word of the reported fact must
 belong to a small status vocabulary, so a street, a provider, a cause or any other
 unknown word keeps the report. Evidence stays internal; only the digest skips it.
 """
@@ -33,11 +35,13 @@ _STATUS_WORD = re.compile(
     r"|уже|вс[её]|ещ[её]|снова|опять|пока|сейчас|сегодня|вчера|давно|до|сих|пор"
     r"|сутки|суток|день|дня|дней|неделю|недели|недель|месяц\w*|час\w*|ночь\w*|утра|вечера"
     r"|перв\w+|втор\w+|трет\w+|четв[её]рт\w+|пят\w+|шест\w+|седьм\w+|восьм\w+|девят\w+|десят\w+"
+    r"|холодн\w+|вед[уё]тся|работы|работ|будет|будут|был[оаи]?|числ[оаеу]|числам|до|этого|того|ранее"
+    r"|есть|человек\w*|договор\w*|подключ[её]н\w*|оплачива\w+|плат[ия]т\w*"
     r"|один|одн\w+|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)",
     re.IGNORECASE,
 )
 _ABSENT_SERVICE = re.compile(
-    r"\b(?:нет|нету|ни|без|отсутств\w+|не\s+работа\w+|не\s+да[юл]\w*|пропал\w*|отключ\w+"
+    r"\b(?:нет|нету|ни|без|отсутств\w+|не\s+работа\w+|не\s+да[юл]\w*|не\s+будет|пропал\w*|отключ\w+"
     r"|на\s+грани)\b",
     re.IGNORECASE,
 )
@@ -47,6 +51,8 @@ _SERVICE = re.compile(
     r"|интернет\w*|связ[ьи]|связью)\b",
     re.IGNORECASE,
 )
+_PRIVATE_ACCOUNT = re.compile(r"\b(?:договор\w*|оплачива\w+|плат[ия]т\w*)\b", re.IGNORECASE)
+_CLOCK_OR_DAY = re.compile(r"(?<![\w-])\d{1,2}(?::\d{2})?(?![\w-])")
 _LOCATOR_WORD = re.compile(
     r"\b(?:город\w*|район\w*|р-н\w*|улиц\w*|ул\.|переул\w*|проспект\w*|дом\s*№?\s*\d"
     r"|домах|домов|подъезд\w*|квартал\w*|массив\w*|микрорайон\w*|част\w+\s+сектор\w*|частник\w*"
@@ -66,7 +72,7 @@ _MID_SENTENCE_NAME = re.compile(r"(?<=[а-яё,]\s)[А-ЯЁ][а-яё]{2,}")
 
 
 def _is_status_only(text: str) -> bool:
-    words = _WORD.findall(_DURATION.sub(" ", text))
+    words = _WORD.findall(_CLOCK_OR_DAY.sub(" ", _DURATION.sub(" ", text)))
     return bool(words) and all(_STATUS_WORD.fullmatch(word) for word in words)
 
 
@@ -86,18 +92,65 @@ def _names_a_place(text: str, resolver: Any) -> bool:
     )
 
 
-def is_unlocated_outage_complaint(
+def _says_nothing_without_a_place(fact: str) -> bool:
+    if not _is_status_only(fact):
+        return False
+    return bool(
+        not _SERVICE.search(fact) or _ABSENT_SERVICE.search(fact) or _PRIVATE_ACCOUNT.search(fact)
+    )
+
+
+def _without_unsourced_city(fact: str, source_texts: Sequence[str], city_name: str) -> str:
+    """Drop the edition city when only the extraction added it: it locates nobody."""
+    if not city_name:
+        return fact
+    city = re.compile(
+        rf"\b(?:(?:в|г\.|город\w*)\s+)*{re.escape(city_name)}\w{{0,2}}\b", re.IGNORECASE
+    )
+    if any(city.search(text) for text in source_texts):
+        return fact
+    return city.sub(" ", fact)
+
+
+def is_unlocated_service_remark(
     reported_facts: Sequence[str],
     source_texts: Sequence[str],
     *,
     resolver: Any,
+    city_name: str = "",
 ) -> bool:
-    """True when each fact only states a missing service and no text names a place."""
+    """True when each fact only states a service status and no text names a place.
+
+    ``source_texts`` are the speaker's own messages. A place that only the message
+    they replied to names is not citable, so the reader would never see it.
+    """
+    facts = [_without_unsourced_city(fact, source_texts, city_name) for fact in reported_facts]
+    return (
+        bool(facts)
+        and all(_says_nothing_without_a_place(fact) for fact in facts)
+        and not any(_names_a_place(text, resolver) for text in (*facts, *source_texts))
+    )
+
+
+_PHONE = re.compile(r"(?<![\w:.,])\+?\d[\d\s()-]{1,16}\d(?![\w:])")
+_CONTACT_WORD = re.compile(r"\b(?:телефон\w*|номер\w*|контакт\w*)\b", re.IGNORECASE)
+_MAX_PHONE_LIST_LABEL_WORDS = 12
+
+
+def is_phone_list_notice(reported_facts: Sequence[str], source_texts: Sequence[str]) -> bool:
+    """True when the source is a bare phone list and the fact only says that it exists.
+
+    The digest never prints the numbers, so «опубликованы телефоны полиции» would
+    advertise a post instead of informing the reader.
+    """
+
+    def is_phone_list(text: str) -> bool:
+        labels = [word for word in _WORD.findall(_PHONE.sub(" ", text)) if not word.isdigit()]
+        return len(_PHONE.findall(text)) >= 2 and len(labels) <= _MAX_PHONE_LIST_LABEL_WORDS
+
     return (
         bool(reported_facts)
-        and all(
-            _SERVICE.search(fact) and _ABSENT_SERVICE.search(fact) and _is_status_only(fact)
-            for fact in reported_facts
-        )
-        and not any(_names_a_place(text, resolver) for text in (*reported_facts, *source_texts))
+        and bool(source_texts)
+        and all(_CONTACT_WORD.search(fact) and not _PHONE.search(fact) for fact in reported_facts)
+        and all(is_phone_list(text) for text in source_texts)
     )

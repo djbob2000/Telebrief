@@ -260,7 +260,21 @@ def _place_government_preposition(original: str) -> str:
     return "На" if original[:1].isupper() else "на"
 
 
+# «Я живу в доме МФЦ»: the speaker lives in the building, not in the office itself.
+_SERVICE_CENTRE_RESIDENT_RE = re.compile(
+    r"\b(?P<who>жител(?:ь|я|ю|ем|е|и|ей|ям|ями|ях)|жительниц\w{1,3})\s+"
+    r"(?:МФЦ|многофункциональн\w+\s+центр\w*)\b(?P<next>\s*[,.;:!?)]|\s*$)?",
+    re.IGNORECASE,
+)
+
+
+def _service_centre_resident(match: re.Match[str]) -> str:
+    following = match["next"]
+    return f"{match['who']} дома, где расположен МФЦ{',' if following is None else following}"
+
+
 def _normalize_place_government_part(part: str) -> str:
+    part = _SERVICE_CENTRE_RESIDENT_RE.sub(_service_centre_resident, part)
     part = _PROLETARSKY_PROSPEKT_PREP_RE.sub(
         lambda m: f"{_place_government_preposition(m.group('prep'))} {m.group('name')} проспекте",
         part,

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
 ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v17-language-integrity"
-DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v26-language-integrity"
+DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v27-building-tenant"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
     "In reporting metadata, reply-parent, parent message and «родительское сообщение» "
@@ -219,6 +219,8 @@ DIGEST_ITEM_COMPOSITION_GUIDE = """Digest item composition:
   автора', 'не подтверждено', 'место не указано', 'точный охват не установлен' or
   'не уточняя срок'. When a place or duration is unknown, simply do not state one; an
   unlocated household report stays scoped to that resident ('у него дома').
+- 'Я живу в доме МФЦ' (or of a shop or a bank) names the building by its best-known
+  tenant. Write 'житель дома, где расположен МФЦ', never 'житель МФЦ'.
 - Never narrate the exchange between residents: no 'участник обсуждения', 'в обсуждении
   пишут', 'в ответ на вопрос', 'в старом ответе говорилось' or 'автор ссылается на
   новость'. Write what is known and who reports it ('по словам жителя').

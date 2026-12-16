@@ -15,6 +15,7 @@ from src.processing.noise_detection import (
 from src.processing.noise_detection import (
     classify_message_classified,
     classify_text_noise_or_exclusion,
+    is_pinned_address_line,
 )
 
 FRAGMENTER_VERSION = "v3"
@@ -101,11 +102,20 @@ def split_into_fragments(
     # 1. First-pass split by double newlines or list items
     paragraphs = re.split(r"\n\s*\n", raw_text.strip())
     raw_chunks: list[str] = []
+    address_list_open = False
 
     for p in paragraphs:
         p_clean = p.strip()
         if not p_clean:
             continue
+
+        # «...ограничено водоснабжение по адресам:» and its pinned lines are one statement.
+        # Alone, such a line looks like an ad's address tag and would be dropped.
+        if address_list_open and is_pinned_address_line(p_clean):
+            if len(raw_chunks[-1]) + len(p_clean) + 2 <= max_chars:
+                raw_chunks[-1] = f"{raw_chunks[-1]}\n\n{p_clean}"
+                continue
+        address_list_open = p_clean.endswith(":")
 
         # If this paragraph is a dependent continuation block and we already have a previous chunk
         if is_dependent_continuation(p_clean) and raw_chunks:

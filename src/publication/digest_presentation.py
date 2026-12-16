@@ -1241,13 +1241,13 @@ def _is_unlocated_personal_positive_service_check(
     )
 
 
-def _is_unlocated_personal_outage_complaint(
+def _is_unlocated_personal_service_remark(
     card: Any,
     evidence: Mapping[str, Any],
     *,
     edition_slug: str,
 ) -> bool:
-    """Skip one speaker's outage complaint that names no place: it may be from anywhere."""
+    """Skip one speaker's service remark that names no place: it may be from anywhere."""
     resolver = _load_digest_geography_resolver(edition_slug)
     if resolver is None:
         return False
@@ -1272,21 +1272,38 @@ def _is_unlocated_personal_outage_complaint(
         return False
 
     from src.publication.digest_reporting_context import writer_citable_text
-    from src.publication.digest_status_chatter import is_unlocated_outage_complaint
+    from src.publication.digest_status_chatter import is_unlocated_service_remark
 
-    return is_unlocated_outage_complaint(
+    return is_unlocated_service_remark(
         [writer_citable_text(str(getattr(item, "text", "") or "")) for item in rows],
         [
-            str(getattr(item, field, "") or "")
+            text
             for item in story_rows
-            for field in (
-                "text",
-                "source_text",
-                "reply_parent_context_text",
-                "source_item_context_text",
-            )
+            for field in ("source_text", "source_item_context_text")
+            if (text := str(getattr(item, field, "") or ""))
         ],
         resolver=resolver,
+        city_name=resolver.city_name,
+    )
+
+
+def _is_phone_list_notice(card: Any, evidence: Mapping[str, Any]) -> bool:
+    """Skip a community post that only lists phone numbers the digest does not print."""
+    from src.publication.digest_reporting_context import writer_citable_text
+    from src.publication.digest_status_chatter import is_phone_list_notice
+
+    story_id = str(getattr(card, "id", "")).removeprefix("story:")
+    rows = [
+        item
+        for item in evidence.values()
+        if str(getattr(item, "story_id", "")) == story_id
+        and getattr(item, "publication_use", "") == "PUBLISH"
+    ]
+    if any(getattr(item, "kind", "") == "official_statement" for item in rows):
+        return False
+    return is_phone_list_notice(
+        [writer_citable_text(str(getattr(item, "text", "") or "")) for item in rows],
+        [str(getattr(item, "source_text", "") or "") for item in rows],
     )
 
 
@@ -1397,9 +1414,8 @@ def build_digest_presentation_plan(
         if card.id in cards_with_city_situation
         or not (
             _is_unlocated_personal_positive_service_check(card, evidence_map)
-            or _is_unlocated_personal_outage_complaint(
-                card, evidence_map, edition_slug=edition_slug
-            )
+            or _is_unlocated_personal_service_remark(card, evidence_map, edition_slug=edition_slug)
+            or _is_phone_list_notice(card, evidence_map)
         )
     ]
 

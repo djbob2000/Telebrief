@@ -51,7 +51,7 @@ DIGEST_FREQUENCY_SCOPE_GUIDANCE = (
 )
 
 DIGEST_COMPOSITION_MEMBERSHIP_VERSION = "digest_membership_v3"
-DIGEST_NARRATIVE_SANITIZER_VERSION = "digest_sanitizer_v3_place_government"
+DIGEST_NARRATIVE_SANITIZER_VERSION = "digest_sanitizer_v4_building_tenant"
 
 _INTERNAL_LEAKAGE_RE = re.compile(r"\[(?:story:\d+|SUPPORT\s+\d+|ref-\d+|tg:\S+)\]", re.IGNORECASE)
 _DIGEST_ATTRIBUTION_RE = re.compile(

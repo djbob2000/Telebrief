@@ -542,6 +542,8 @@ Do not regress to a threshold that drops messages such as a short outage or serv
 
 **Message-level classified rule.** A message that is a rental or sale classified as a whole is one unit: an offer verb at its start plus a price with currency, a phone number, «риелтор», or a join or booking link. Every fragment of such a message is a non-candidate, so an ad paragraph cannot become a civic report. A civic message keeps its per-fragment classification.
 
+**Address list rule.** Pinned address lines (📍) that directly follow a paragraph ending in a colon join that paragraph. An outage notice keeps the streets it lists; alone, each line would be dropped as an ad's address tag.
+
 ## 2.2 Story clustering
 
 `src/processing/event_clustering.py`
@@ -598,6 +600,10 @@ Service availability truth is unified in `EvidenceItemPayload.service_state: Ser
 ### Lit windows vs fire
 
 In residents' messages, "горит/горят" said of windows, apartment blocks, a street or a district usually means that the electric light is on there. Gate and Rich Analysis receive this rule (`LIT_WINDOWS_VS_FIRE_RULES`), and the service taxonomy treats lit-up windows or apartment blocks as a power marker (`reports_lit_buildings`). A payload that names a fire when its sources only say "горит", with no fire word, strike, or burning object in any source, reply parent, or same-message text, is a misread extraction (`unsupported_fire_reading`): Gate routes it to bounded recovery and Rich Analysis keeps the Gate brief. "Горит трава", "горит дом" and "прилёт, всё горит" keep their fire reading.
+
+### Source wording repairs
+
+Gate output passes a closed deterministic repair (`src/processing/source_wording.py`) before publication reads it. It removes «на улице» when the source gives the name to another object («водовода Самотёк»), removes «аварийных» from works when no source signals an accident, and restores «переврезка» written as «перевязка». It never adds a fact.
 
 ### Self-contained PUBLISH evidence
 
@@ -1453,3 +1459,5 @@ Thematic digest editing may reorganize authorized blocks on the first editor cal
 A single speaker's unlocated statement that their own light, water and gas are available, without a change, interruption, practical detail or other local anchor, is private status chatter and may be left out of the scan-first digest before its presentation plan is approved. Keep the evidence internally. Preserve localized positive availability reports, outage/repair changes, practical consequences, and reports from multiple distinct source items.
 
 The same applies to one speaker's outage complaint that names no place («нет света, воды и отопления»): the speaker may live anywhere, so it stays out of the digest plan (`src/publication/digest_status_chatter.py`). The check is closed: every word of the reported fact must belong to a status vocabulary and no source text may name a place, so a street, an address, a provider, a cause or any unknown word keeps the report. An official statement, an observation with a location, or reports from several source items also keep it. The article is unaffected.
+
+The same check covers one speaker's private account («договор есть, газ подключён»), works without a place («с 14 по 16 число ведутся работы, не будет отопления») and a bare duration that no longer names its service («с 9:30, а до этого 17 дней не было»). The edition city counts as a place only when the speaker names it, not when the extraction added it. A place that only the reply parent names does not keep the remark, because the digest may not print it. A community post that is a bare phone list also stays out: the digest does not print the numbers, so it would only advertise the post. An official notice keeps its place in the plan.

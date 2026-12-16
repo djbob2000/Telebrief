@@ -884,6 +884,12 @@ class CityContextResolver:
         """Return the profile name of a city part, or an empty string."""
         return self._area_names_by_id.get(city_part_id, "")
 
+    @property
+    def city_name(self) -> str:
+        """Return the profile's reader-language city name, or an empty string."""
+        names = (self._profile.get("city") or {}).get("names") or {}
+        return str(names.get("ru") or "").strip()
+
     def non_place_name_spans(self, text: str) -> tuple[tuple[int, int, str], ...]:
         """Return capitalized mentions of profile names known not to be places."""
         spans: list[tuple[int, int, str]] = []
