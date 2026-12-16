@@ -1,3 +1,4 @@
+# ruff: noqa: S101
 """An empty provider balance must delay Stories, never exhaust them."""
 
 from __future__ import annotations

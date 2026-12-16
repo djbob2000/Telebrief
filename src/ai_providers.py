@@ -20,6 +20,8 @@ from openai import APIConnectionError as OpenAIAPIConnectionError
 from openai import AsyncOpenAI
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import InternalServerError as OpenAIInternalServerError
+from openai.types.chat import ChatCompletion, ChatCompletionMessage
+from openai.types.chat.chat_completion import Choice
 
 from src.admin_alerts import notify_admins
 from src.llm_telemetry import get_llm_call_context
@@ -145,6 +147,13 @@ class EmptyCompletionError(EnvelopeFailureFacts, RuntimeError):
     """The model returned no content although it did not hit the token cap."""
 
 
+class RoutedModelRejectedError(EnvelopeFailureFacts, RuntimeError):
+    """A streamed call was closed at once because the router picked a rejected member.
+
+    The first stream chunk names the member, so the rest of the answer is never read.
+    """
+
+
 class ProviderCascadeError(RuntimeError):  # noqa: B042
     """Raised when every provider slot in a fallback cascade fails."""
 
@@ -229,6 +238,8 @@ def _classify_provider_failure(exc: BaseException) -> str:
         return exc.dominant_kind()
     if isinstance(exc, EmptyCompletionError):
         return "empty_completion"
+    if isinstance(exc, RoutedModelRejectedError):
+        return "excluded_model"
     text = str(exc).lower()
     # An empty account balance (HTTP 402) is checked first: its message also names
     # max_tokens, which would otherwise read as a per-request token budget.
@@ -309,6 +320,78 @@ def _is_openrouter_free_router(model: str) -> bool:
     this, so calls to the pool never reason.
     """
     return model.strip().lower() == OPENROUTER_FREE_MODEL
+
+
+# Members of the free router pool whose answers the caller discards. Set around a call
+# by the caller that rejects them (the Gate), so the stream is closed on the first chunk.
+_REJECTED_ROUTED_MODELS: ContextVar[frozenset[str]] = ContextVar(
+    "rejected_routed_models", default=frozenset()
+)
+
+
+@contextmanager
+def routed_model_rejection(models: frozenset[str]) -> Iterator[None]:
+    """Close a free-router call at once when the router picks one of ``models``."""
+    token = _REJECTED_ROUTED_MODELS.set(frozenset(models))
+    try:
+        yield
+    finally:
+        _REJECTED_ROUTED_MODELS.reset(token)
+
+
+async def _collect_routed_stream(stream: Any, rejected: frozenset[str]) -> Any:
+    """Rebuild a completion from a stream, closing it at once for a rejected member.
+
+    The router names the member it picked in the first chunk. A rejected member ends the
+    call there; any other answer is assembled into the same shape a non-streamed call gives.
+    """
+    response_id: str | None = None
+    created: int | None = None
+    model: str | None = None
+    usage: Any = None
+    finish_reason: str | None = None
+    parts: list[str] = []
+    member_checked = False
+    try:
+        async for chunk in stream:
+            if response_id is None and isinstance(getattr(chunk, "id", None), str):
+                response_id = chunk.id
+            if created is None and isinstance(getattr(chunk, "created", None), int):
+                created = chunk.created
+            if not member_checked and isinstance(getattr(chunk, "model", None), str):
+                member_checked = True
+                model = chunk.model
+                if model in rejected:
+                    error = RoutedModelRejectedError(
+                        "OpenRouter answered with a rejected router member; the stream was closed"
+                    )
+                    error.routed_model = model
+                    raise error
+            if getattr(chunk, "usage", None) is not None:
+                usage = chunk.usage
+            for choice in getattr(chunk, "choices", None) or []:
+                content = getattr(choice.delta, "content", None)
+                if isinstance(content, str) and content:
+                    parts.append(content)
+                if isinstance(choice.finish_reason, str):
+                    finish_reason = choice.finish_reason
+    finally:
+        await stream.close()
+    message = ChatCompletionMessage.model_construct(
+        role="assistant", content="".join(parts) or None, refusal=None
+    )
+    # The fields come from a stream whose chunks may omit them, so the shape is not
+    # validated here; the reader handles None exactly as it does for a plain answer.
+    choice_fields: dict[str, Any] = {"index": 0, "finish_reason": finish_reason, "message": message}
+    completion_fields: dict[str, Any] = {
+        "id": response_id,
+        "choices": [Choice.model_construct(**choice_fields)],
+        "created": created,
+        "model": model,
+        "object": "chat.completion",
+        "usage": usage,
+    }
+    return ChatCompletion.model_construct(**completion_fields)
 
 
 def _openrouter_floor_quantizations(model: str) -> list[str]:
@@ -1176,6 +1259,12 @@ class OpenAIProvider(AIProvider):
         effective_max_tokens = (
             _resolve_openrouter_max_tokens(max_tokens) if is_openrouter else max_tokens
         )
+        # Only the free router picks its member at random, so only its call is streamed.
+        rejected_members = (
+            _REJECTED_ROUTED_MODELS.get()
+            if is_openrouter and _is_openrouter_free_router(model)
+            else frozenset()
+        )
 
         create_kwargs: Dict[str, Any] = {
             "model": model,
@@ -1271,7 +1360,15 @@ class OpenAIProvider(AIProvider):
                     for gateway_attempt in range(max_gateway_retries + 1):
                         try:
                             _record_provider_transport_attempt()
-                            response = await self.client.chat.completions.create(**create_kwargs)
+                            if rejected_members:
+                                stream = await self.client.chat.completions.create(
+                                    **create_kwargs, stream=True
+                                )
+                                response = await _collect_routed_stream(stream, rejected_members)
+                            else:
+                                response = await self.client.chat.completions.create(
+                                    **create_kwargs
+                                )
                             break
                         except OpenAIBadRequestError as exc:
                             response = await self._handle_bad_request(

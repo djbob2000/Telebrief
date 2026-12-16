@@ -262,9 +262,7 @@ def _place_government_preposition(original: str) -> str:
 
 def _normalize_place_government_part(part: str) -> str:
     part = _PROLETARSKY_PROSPEKT_PREP_RE.sub(
-        lambda m: (
-            f"{_place_government_preposition(m.group('prep'))} {m.group('name')} проспекте"
-        ),
+        lambda m: f"{_place_government_preposition(m.group('prep'))} {m.group('name')} проспекте",
         part,
     )
     part = _PROLETARSKY_PREP_RE.sub(

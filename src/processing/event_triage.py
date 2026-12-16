@@ -18,6 +18,7 @@ from src.admin_alerts import notify_admins
 from src.ai_providers import (
     classify_provider_failure,
     envelope_facts_of_failure,
+    routed_model_rejection,
 )
 from src.config_loader import EditionScopeConfig
 from src.domain.edition_geography import EditionGeographyContext
@@ -64,6 +65,7 @@ from src.processing.operational_semantics import (
     normalize_service_state_evidence,
 )
 from src.processing.response_envelope import (
+    EXCLUDED_ROUTED_MODELS,
     EnvelopeAttempt,
     complete_json_envelope,
 )
@@ -1268,28 +1270,30 @@ class StoryTriageService:
         envelope_attempts: list[EnvelopeAttempt] = []
 
         async def request_gate_answer() -> str:
-            if hasattr(self.ai, "generate_text"):
-                return await self.ai.generate_text(
-                    prompt=user_prompt,
-                    system_prompt=_GATE_V2_SYSTEM_PROMPT,
-                    temperature=0.0,
-                    json_mode=True,
-                    max_tokens=max_output_tokens or self.max_output_tokens,
-                    reasoning_effort=self.reasoning_effort,
-                )
-            if hasattr(self.ai, "chat_completion"):
-                return await self.ai.chat_completion(
-                    messages=[
-                        {"role": "system", "content": _GATE_V2_SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    model=self.model,
-                    temperature=0.0,
-                    max_tokens=max_output_tokens or self.max_output_tokens,
-                    reasoning_effort=self.reasoning_effort,
-                    response_format=build_gate_response_format(len(uncached_stories)),
-                )
-            raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
+            # The router's excluded members are closed at their first chunk, not read whole.
+            with routed_model_rejection(EXCLUDED_ROUTED_MODELS):
+                if hasattr(self.ai, "generate_text"):
+                    return await self.ai.generate_text(
+                        prompt=user_prompt,
+                        system_prompt=_GATE_V2_SYSTEM_PROMPT,
+                        temperature=0.0,
+                        json_mode=True,
+                        max_tokens=max_output_tokens or self.max_output_tokens,
+                        reasoning_effort=self.reasoning_effort,
+                    )
+                if hasattr(self.ai, "chat_completion"):
+                    return await self.ai.chat_completion(
+                        messages=[
+                            {"role": "system", "content": _GATE_V2_SYSTEM_PROMPT},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        model=self.model,
+                        temperature=0.0,
+                        max_tokens=max_output_tokens or self.max_output_tokens,
+                        reasoning_effort=self.reasoning_effort,
+                        response_format=build_gate_response_format(len(uncached_stories)),
+                    )
+                raise TypeError(f"Unsupported AI provider type: {type(self.ai)}")
 
         try:
             with llm_call_context(

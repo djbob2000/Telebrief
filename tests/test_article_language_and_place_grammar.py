@@ -53,9 +53,7 @@ def test_unexpected_script_fragments_keep_russian_latin_and_symbols() -> None:
 
 def test_place_government_normalizes_reported_errors_outside_quotes() -> None:
     assert (
-        normalize_edition_place_government(
-            "На морозовской стороне в Стекловолокне — свои абсурды"
-        )
+        normalize_edition_place_government("На морозовской стороне в Стекловолокне — свои абсурды")
         == "На морозовской стороне на Стекловолокно — свои абсурды"
     )
     assert (
@@ -89,16 +87,19 @@ def test_place_government_keeps_correct_forms_and_direct_quotes() -> None:
 
 
 def test_place_government_violations_report_only_wrong_forms() -> None:
-    text = "На морозовской стороне в Стекловолокне света нет. В Пролетарском — локальные отключения."
+    text = (
+        "На морозовской стороне в Стекловолокне света нет. В Пролетарском — локальные отключения."
+    )
     assert set(edition_place_government_violations(text)) == {"в Стекловолокне", "В Пролетарском"}
     assert edition_place_government_violations("на Стекловолокно, на Пролетарском") == ()
     assert edition_place_government_violations("«в Стекловолокне»") == ()
 
 
 def test_normalize_edition_toponyms_uses_place_government_rules() -> None:
-    assert normalize_edition_toponyms(
-        "В Пролетарском отключения. В Стекловолокне света нет."
-    ) == "На Пролетарском отключения. На Стекловолокно света нет."
+    assert (
+        normalize_edition_toponyms("В Пролетарском отключения. В Стекловолокне света нет.")
+        == "На Пролетарском отключения. На Стекловолокно света нет."
+    )
 
 
 def test_toponym_prompt_rules_name_the_correct_forms() -> None:
@@ -163,7 +164,9 @@ def test_article_preparation_normalizes_place_government_in_text_and_claim() -> 
 
 
 def test_validator_restates_place_government_for_matching() -> None:
-    official = _official_area_source_texts([_support("s1", "в Стекловолокне света нет")], "berdyansk")
+    official = _official_area_source_texts(
+        [_support("s1", "в Стекловолокне света нет")], "berdyansk"
+    )
     assert official == ["на Стекловолокно света нет"]
 
 
@@ -188,9 +191,7 @@ def _quality_findings(text: str, support_text: str | None = None) -> dict[str, o
             ),
         ),
     )
-    report = diagnose_article_quality(
-        draft, build_article_coverage_plan((), context), context
-    )
+    report = diagnose_article_quality(draft, build_article_coverage_plan((), context), context)
     return {finding.code: finding for finding in report.findings}
 
 
@@ -202,7 +203,10 @@ def test_chinese_fragment_is_a_blocking_article_finding() -> None:
     finding = findings["UNEXPECTED_SCRIPT_IN_TEXT"]
     assert finding.unit_id == "P001"
     assert finding.severity == "blocking"
-    assert article_quality_policy("UNEXPECTED_SCRIPT_IN_TEXT").publication_effect == "block_publication"
+    assert (
+        article_quality_policy("UNEXPECTED_SCRIPT_IN_TEXT").publication_effect
+        == "block_publication"
+    )
     assert "供电" in finding.message
     assert "UNEXPECTED_SCRIPT_IN_TEXT" not in _quality_findings("Утром свет шёл неровно.")
 
@@ -214,7 +218,9 @@ def test_wrong_place_government_is_a_repair_finding() -> None:
     )
     finding = findings["LOCAL_PLACE_GOVERNMENT"]
     assert finding.severity == "repair"
-    assert article_quality_policy("LOCAL_PLACE_GOVERNMENT").publication_effect == "repair_recommended"
+    assert (
+        article_quality_policy("LOCAL_PLACE_GOVERNMENT").publication_effect == "repair_recommended"
+    )
     assert "LOCAL_PLACE_GOVERNMENT" not in _quality_findings(
         "На морозовской стороне на Стекловолокно — свои абсурды."
     )

@@ -20,6 +20,7 @@ from typing import Any, Literal
 from src.ai_providers import (
     EmptyCompletionError,
     ProviderCascadeError,
+    RoutedModelRejectedError,
     TokenBudgetExhaustedError,
     envelope_facts_of_failure,
 )
@@ -65,9 +66,12 @@ def is_degenerate_provider_failure(exc: BaseException) -> bool:
     """Whether a failed call produced no answer text, as opposed to an account or outage failure."""
     if isinstance(exc, (TokenBudgetExhaustedError, EmptyCompletionError)):
         return True
+    # A stream closed at a rejected member is an answer the stage discards, not an outage.
+    if isinstance(exc, RoutedModelRejectedError):
+        return True
     if isinstance(exc, ProviderCascadeError):
         kinds = set(exc.failure_kinds)
-        return bool(kinds) and kinds <= DEGENERATE_FAILURE_KINDS
+        return bool(kinds) and kinds <= DEGENERATE_FAILURE_KINDS | {"excluded_model"}
     return False
 
 

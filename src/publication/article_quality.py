@@ -3348,11 +3348,7 @@ def diagnose_article_quality(
                 section.heading,
                 (
                     *section.heading_support_ids,
-                    *(
-                        sid
-                        for claim in section.heading_claims
-                        for sid in claim.cited_support_ids
-                    ),
+                    *(sid for claim in section.heading_claims for sid in claim.cited_support_ids),
                 ),
             )
         )
@@ -3384,9 +3380,7 @@ def diagnose_article_quality(
                     severity="blocking",
                 )
             )
-        place_issues = edition_place_government_violations(
-            unit_text or "", context.edition_slug
-        )
+        place_issues = edition_place_government_violations(unit_text or "", context.edition_slug)
         if place_issues:
             listed = ", ".join(f"«{issue}»" for issue in place_issues)
             findings.append(
