@@ -12,6 +12,7 @@ from src.processing.source_wording import restore_source_wording
 from src.publication.digest_place_areas import non_places_presented_as_places
 from src.publication.digest_status_chatter import (
     is_phone_list_notice,
+    is_question_only_report,
     is_unlocated_service_remark,
 )
 
@@ -186,3 +187,28 @@ def test_news_with_a_phone_survives() -> None:
 )
 def test_speaker_lives_in_the_building_not_in_the_office(text: str, expected: str) -> None:
     assert normalize_edition_place_government(text, "berdyansk") == expected
+
+
+@pytest.mark.parametrize(
+    ("facts", "expected"),
+    [
+        (
+            [
+                "Житель спрашивает, кто будет лечить людей, и выражает обеспокоенность "
+                "возможным закрытием больницы и отключением электричества."
+            ],
+            True,
+        ),
+        (["Житель спрашивает, где в Бердянске бахнуло."], True),
+        (
+            ["Жительница спрашивает, включили ли свет, и сообщает, что света так и не дали."],
+            False,
+        ),
+        (["Житель спрашивает, есть ли свет в центре; другой житель отвечает, что нет."], False),
+        (["Житель сообщает, что на Кирова нет отопления, и спрашивает, не порыв ли это."], False),
+        (["Житель спрашивает, когда дадут свет.", "На Морозова свет дали."], False),
+        ([], False),
+    ],
+)
+def test_only_unanswered_questions_stay_out(facts: list[str], expected: bool) -> None:
+    assert is_question_only_report(facts) is expected

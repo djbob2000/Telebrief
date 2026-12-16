@@ -154,3 +154,27 @@ def is_phone_list_notice(reported_facts: Sequence[str], source_texts: Sequence[s
         and all(_CONTACT_WORD.search(fact) and not _PHONE.search(fact) for fact in reported_facts)
         and all(is_phone_list(text) for text in source_texts)
     )
+
+
+_REPORTED_QUESTION = re.compile(
+    r"^\W*(?:жител\w+|жительниц\w+|участни\w+|горожан\w+|автор)(?:\s+[А-ЯЁ][а-яё]+)?\s+"
+    r"(?:спрашива\w+|спросил\w*|интересу\w+|зада[юеё]\w*\s+вопрос\w*)\b",
+    re.IGNORECASE,
+)
+_ANSWER_OR_REPORT = re.compile(
+    r"\b(?:сообща\w+|сообщил\w*|отвеча\w+|ответ\w*|отмеча\w+|отметил\w*|добавля\w+"
+    r"|добавил\w*|утвержда\w+|рассказ\w+|поясн\w+|ссыла\w+)\b",
+    re.IGNORECASE,
+)
+
+
+def is_question_only_report(reported_facts: Sequence[str]) -> bool:
+    """True when every fact only retells a question that nobody answers.
+
+    «Житель спрашивает, кто будет лечить людей» is context, not city news. A fact that
+    also carries an answer or the speaker's own report stays.
+    """
+    return bool(reported_facts) and all(
+        _REPORTED_QUESTION.search(fact) and not _ANSWER_OR_REPORT.search(fact)
+        for fact in reported_facts
+    )

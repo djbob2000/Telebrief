@@ -1287,10 +1287,10 @@ def _is_unlocated_personal_service_remark(
     )
 
 
-def _is_phone_list_notice(card: Any, evidence: Mapping[str, Any]) -> bool:
-    """Skip a community post that only lists phone numbers the digest does not print."""
+def _is_contentless_community_post(card: Any, evidence: Mapping[str, Any]) -> bool:
+    """Skip a community post that is a bare phone list or only retells a question."""
     from src.publication.digest_reporting_context import writer_citable_text
-    from src.publication.digest_status_chatter import is_phone_list_notice
+    from src.publication.digest_status_chatter import is_phone_list_notice, is_question_only_report
 
     story_id = str(getattr(card, "id", "")).removeprefix("story:")
     rows = [
@@ -1301,8 +1301,9 @@ def _is_phone_list_notice(card: Any, evidence: Mapping[str, Any]) -> bool:
     ]
     if any(getattr(item, "kind", "") == "official_statement" for item in rows):
         return False
-    return is_phone_list_notice(
-        [writer_citable_text(str(getattr(item, "text", "") or "")) for item in rows],
+    facts = [writer_citable_text(str(getattr(item, "text", "") or "")) for item in rows]
+    return is_question_only_report(facts) or is_phone_list_notice(
+        facts,
         [str(getattr(item, "source_text", "") or "") for item in rows],
     )
 
@@ -1415,7 +1416,7 @@ def build_digest_presentation_plan(
         or not (
             _is_unlocated_personal_positive_service_check(card, evidence_map)
             or _is_unlocated_personal_service_remark(card, evidence_map, edition_slug=edition_slug)
-            or _is_phone_list_notice(card, evidence_map)
+            or _is_contentless_community_post(card, evidence_map)
         )
     ]
 
