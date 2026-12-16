@@ -15,6 +15,7 @@ from typing import Any, Callable, Literal, Mapping, Sequence, cast
 
 from src.ai_providers import AIProvider, capture_provider_attempts
 from src.llm_telemetry import llm_call_context
+from src.publication.article_claims import _quote_tokens_match, quote_words
 from src.publication.article_context import ArticleEditorialContext, _support_framing
 from src.publication.article_coverage import ArticleCoveragePlan
 from src.publication.article_finalization import (
@@ -386,6 +387,26 @@ def _trim_phantom_heading(heading: str, body_text: str) -> str | None:
     return f"{pre.strip()}: {joined}"
 
 
+def _drop_orphaned_heading_topics(
+    heading: str,
+    before: Sequence[ArticleParagraph],
+    after: Sequence[ArticleParagraph],
+) -> str:
+    """Drop a heading subtopic whose only text an accepted paragraph patch removed.
+
+    The heading itself was not edited, so a new PHANTOM_HEADING_TOPIC on it would roll
+    back the whole batch of valid repairs. A subtopic that was already phantom before
+    the patch is left to its own finding.
+    """
+
+    def body(paragraphs: Sequence[ArticleParagraph]) -> str:
+        return " ".join(paragraph.text for paragraph in paragraphs if paragraph.text)
+
+    if _trim_phantom_heading(heading, body(before)) is not None:
+        return heading
+    return _trim_phantom_heading(heading, body(after)) or heading
+
+
 def _kept_sentence_for_claim(
     claim_text: str, sentences: Sequence[str], flagged: set[int]
 ) -> int | None:
@@ -468,6 +489,7 @@ def _trim_unsupported_sentences(
     paragraph_index = 0
     for section_index, section in enumerate(draft.sections, start=1):
         new_paragraphs: list[ArticleParagraph] = []
+        section_trimmed = False
         for paragraph in section.paragraphs:
             paragraph_index += 1
             unit_id = f"P{paragraph_index:03d}"
@@ -481,6 +503,7 @@ def _trim_unsupported_sentences(
                 new_paragraphs.append(paragraph)
                 continue
             trimmed[unit_id] = len(flagged)
+            section_trimmed = True
             new_paragraphs.append(
                 ArticleParagraph(
                     text=" ".join(kept),
@@ -492,8 +515,9 @@ def _trim_unsupported_sentences(
         heading = section.heading
         heading_claims = section.heading_claims
         heading_id = f"H{section_index:03d}"
-        if heading_id in heading_units:
+        if heading_id in heading_units or section_trimmed:
             # Judged against the trimmed body: the body is what the final candidate ships.
+            # Removing a sentence can itself leave a heading subtopic without its text.
             body_text = " ".join(p.text for p in new_paragraphs if p.text)
             new_heading = _trim_phantom_heading(section.heading, body_text)
             if new_heading is not None:
@@ -654,13 +678,54 @@ def _is_inflected_existing_name(quote: str, original: str) -> bool:
     return all(_stem(token.casefold()) in original_stems for token in re.findall(r"\w+", quote))
 
 
-def _preserves_existing_direct_quotes(original: str, replacement: str) -> bool:
+def _quotable_source_texts(
+    context: ArticleEditorialContext | None, support_ids: Sequence[str]
+) -> tuple[str, ...]:
+    """Primary texts of the supports a unit may quote, under the quote-allowlist eligibility."""
+    if context is None:
+        return ()
+    supports = (context.support_by_id.get(support_id) for support_id in support_ids)
+    return tuple(
+        support.source_text
+        for support in supports
+        if support is not None
+        and support.source_text
+        and support.publication_use == "PUBLISH"
+        and support.evidence_kind != "resident_question"
+        and support.support_kind != "operational"
+    )
+
+
+def _is_exact_source_quote(
+    quote: str, original_quotes: Sequence[str], source_texts: Sequence[str]
+) -> bool:
+    """Return whether a new quote is exact source wording, not a cut of a valid quote.
+
+    The editor repairs an invented quote by putting the real words in its place. A
+    shortened form of a quote that was already exact stays an alteration.
+    """
+    if len(quote_words(quote)) < 2:
+        return False
+    if not any(_quote_tokens_match(quote, source) for source in source_texts):
+        return False
+    return not any(
+        quote_words(old) != quote_words(quote)
+        and _quote_tokens_match(quote, old)
+        and any(_quote_tokens_match(old, source) for source in source_texts)
+        for old in original_quotes
+    )
+
+
+def _preserves_existing_direct_quotes(
+    original: str, replacement: str, source_texts: Sequence[str] = ()
+) -> bool:
     """Allow removing speech; preserve its exact words and permit typographic names.
 
     A new quote may wrap text that already appeared unquoted in the original
     unit (for example, the provider-name typography repair). A shortened or
     altered existing quote is rejected unless that exact wording independently
-    appeared outside any original quote.
+    appeared outside any original quote. A quote that is exact wording of one of
+    ``source_texts`` is a repair of an invented quote, not an alteration.
     """
     original_spans = _direct_speech_spans(original)
     original_quotes = Counter(span.content for span in original_spans)
@@ -669,6 +734,8 @@ def _preserves_existing_direct_quotes(original: str, replacement: str) -> bool:
     for quote in extra_quotes:
         if _is_inflected_existing_name(quote, original):
             # «Амстор» → «Амстора»: name typography, not altered direct speech.
+            continue
+        if _is_exact_source_quote(quote, tuple(original_quotes), source_texts):
             continue
         quote_spans = tuple(match.span() for match in re.finditer(re.escape(quote), original))
         if not any(
@@ -1632,6 +1699,12 @@ class ArticleEditor:
                                 previous_quality,
                             )
                     else:
+                        # Codes and unit IDs only: the cause of a whole-batch rollback.
+                        logger.warning(
+                            "ArticleEditor pass %d rolled back the whole batch: new blockers %s",
+                            attempt,
+                            ", ".join(sorted({f"{key[1]}:{key[2]}" for key in new_blockers})),
+                        )
                         quarantine_units = set(actually_changed)
                         current_draft, current_val, current_quality = (
                             previous_draft,
@@ -3973,7 +4046,9 @@ class ArticleEditor:
                     registry.paragraphs[pid].text for pid in operation.source_unit_ids
                 )
                 output_prose = "\n".join((*operation.paragraph_texts, operation.heading or ""))
-                if not _preserves_existing_direct_quotes(base_prose, output_prose):
+                if not _preserves_existing_direct_quotes(
+                    base_prose, output_prose, _quotable_source_texts(context, tuple(allowed))
+                ):
                     raise ValueError("direct_quote_words_changed")
                 replacements = []
                 for ordinal, raw_text in enumerate(operation.paragraph_texts, 1):
@@ -4353,7 +4428,11 @@ class ArticleEditor:
             raw_t = patches["TITLE"].strip()
             if raw_t.upper() not in ("", "[DELETE]", "DELETE", "NONE", "NULL", "[УДАЛИТЬ]"):
                 candidate_title = _normalize_homoglyphs(_strip_internal_handles(raw_t))
-                quotes_preserved = _preserves_existing_direct_quotes(draft.title, candidate_title)
+                quotes_preserved = _preserves_existing_direct_quotes(
+                    draft.title,
+                    candidate_title,
+                    _quotable_source_texts(context, allowed_ids("TITLE", tuple(title_sups))),
+                )
                 if not quotes_preserved:
                     record_outcome("TITLE", "rejected", "direct_quote_words_changed", raw_t)
                     candidate_title = ""
@@ -4389,7 +4468,11 @@ class ArticleEditor:
         if "LEAD" in patches:
             raw_l = patches["LEAD"]
             candidate_lead = _normalize_homoglyphs(_strip_internal_handles(raw_l))
-            quotes_preserved = _preserves_existing_direct_quotes(draft.lead, candidate_lead)
+            quotes_preserved = _preserves_existing_direct_quotes(
+                draft.lead,
+                candidate_lead,
+                _quotable_source_texts(context, allowed_ids("LEAD", tuple(draft.lead_support_ids))),
+            )
             if not quotes_preserved:
                 record_outcome("LEAD", "rejected", "direct_quote_words_changed", raw_l)
                 candidate_lead = ""
@@ -4432,7 +4515,13 @@ class ArticleEditor:
             h_sups = sec.heading_support_ids
             if h_id in patches:
                 candidate_heading = _normalize_homoglyphs(_strip_internal_handles(patches[h_id]))
-                quotes_preserved = _preserves_existing_direct_quotes(sec.heading, candidate_heading)
+                quotes_preserved = _preserves_existing_direct_quotes(
+                    sec.heading,
+                    candidate_heading,
+                    _quotable_source_texts(
+                        context, allowed_ids(h_id, tuple(sec.heading_support_ids))
+                    ),
+                )
                 if not quotes_preserved:
                     record_outcome(
                         h_id,
@@ -4516,7 +4605,11 @@ class ArticleEditor:
                     continue
 
                 candidate_text = _normalize_homoglyphs(_strip_internal_handles(raw_patch))
-                if not _preserves_existing_direct_quotes(para.text, candidate_text):
+                if not _preserves_existing_direct_quotes(
+                    para.text,
+                    candidate_text,
+                    _quotable_source_texts(context, allowed_ids(p_id, existing_supports)),
+                ):
                     record_outcome(
                         p_id,
                         "rejected",
@@ -4588,6 +4681,17 @@ class ArticleEditor:
 
             if not new_paragraphs:
                 continue
+
+            if heading == sec.heading:
+                orphan_free = _drop_orphaned_heading_topics(heading, sec.paragraphs, new_paragraphs)
+                if orphan_free != heading:
+                    heading = orphan_free
+                    if heading_claims:
+                        heading_claims = (
+                            ArticleClaimAtom(
+                                text=heading, cited_support_ids=sec.heading_support_ids
+                            ),
+                        )
 
             sec_sups = sec.heading_support_ids or tuple(
                 dict.fromkeys(sid for p in new_paragraphs for sid in p.cited_support_ids)

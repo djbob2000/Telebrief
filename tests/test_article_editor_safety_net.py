@@ -278,6 +278,39 @@ def test_heading_whose_clauses_all_appear_in_body_is_not_touched():
     assert _trim_unsupported_sentences(draft, result) is None
 
 
+def test_heading_subtopic_orphaned_by_the_trim_is_dropped_too():
+    # Run 478: the backstop removed the only sentence about a heading subtopic, the
+    # heading then failed PHANTOM_HEADING_TOPIC and the whole repair was rolled back.
+    draft = _section_draft(
+        "Городская жизнь: МФЦ и связь",
+        "МФЦ работает со светом. Мобильная связь пропала у всех жителей.",
+    )
+    result = _result(
+        _issue("UNSUPPORTED_CLAIM_ATOM", "P001", "Мобильная связь пропала у всех жителей")
+    )
+
+    outcome = _trim_unsupported_sentences(draft, result)
+
+    assert outcome is not None
+    trimmed, removed = outcome
+    assert removed == {"P001": 1, "H001": 1}
+    assert trimmed.sections[0].heading == "Городская жизнь: МФЦ"
+
+
+def test_heading_stays_when_the_trim_leaves_its_subtopics_in_the_body():
+    draft = _section_draft(
+        "Городская жизнь: МФЦ и связь",
+        "МФЦ работает со светом. Связь есть в Колонии. Мост закрыт до пятницы.",
+    )
+    result = _result(_issue("UNSUPPORTED_CLAIM_ATOM", "P001", "Мост закрыт до пятницы"))
+
+    outcome = _trim_unsupported_sentences(draft, result)
+
+    assert outcome is not None
+    assert outcome[1] == {"P001": 1}
+    assert outcome[0].sections[0].heading == "Городская жизнь: МФЦ и связь"
+
+
 def test_lead_without_current_evidence_is_offered_current_body_supports():
     from unittest.mock import MagicMock
 
@@ -406,3 +439,23 @@ def test_trim_gives_a_kept_sentence_without_atoms_its_own_text_as_atom():
     assert outcome is not None
     claims = outcome[0].sections[0].paragraphs[0].claims
     assert [claim.text for claim in claims] == ["Свет в нагорной части дали утром."]
+
+
+def test_patch_that_removes_a_heading_subtopic_text_also_drops_the_subtopic():
+    # Run 478: the untouched heading became a new blocker and rolled back every valid repair.
+    from src.publication.article_editor import _drop_orphaned_heading_topics
+
+    def body(text: str) -> tuple[ArticleParagraph, ...]:
+        return _draft(text).sections[0].paragraphs
+
+    heading = "Городская жизнь: МФЦ и связь"
+    before = body("МФЦ работает со светом. Мобильная связь есть в Колонии.")
+
+    assert (
+        _drop_orphaned_heading_topics(heading, before, body("МФЦ работает со светом."))
+        == "Городская жизнь: МФЦ"
+    )
+    assert _drop_orphaned_heading_topics(heading, before, before) == heading
+    # Already phantom before the patch: the finding on the heading stays with the editor.
+    already = body("МФЦ работает.")
+    assert _drop_orphaned_heading_topics(heading, already, body("МФЦ открыт.")) == heading

@@ -414,3 +414,66 @@ def test_quoted_names_may_decline_but_direct_speech_stays_exact(original, replac
     from src.publication.article_editor import _preserves_existing_direct_quotes
 
     assert _preserves_existing_direct_quotes(original, replacement) is expected
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "source", "expected"),
+    [
+        # Run 478: the writer invented the wording, the editor put the real words back.
+        (
+            "Житель считает, что слова о «скоро увидите объём выполненного» обнадёживают.",
+            "Житель рассуждает: «мэр бы так бахвально не заявлял».",
+            "Если бы не делали мэр бы так бахвально не заявлял, что скоро увидите объем",
+            True,
+        ),
+        # Only the first letter changed.
+        (
+            "О проводах отозвались резко: «соплями склеивают».",
+            "О проводах отозвались резко: «Соплями склеивают».",
+            "Соплями склеивают.",
+            True,
+        ),
+        # The new wording is invented too.
+        ("Житель сказал: «темп медленный».", "Житель сказал: «темп низкий».", "Делают", False),
+        # A valid quote is still never shortened.
+        (
+            "Житель сказал: «врачи есть, связи нет».",
+            "Житель сказал: «врачи есть».",
+            "врачи есть, связи нет",
+            False,
+        ),
+    ],
+)
+def test_editor_may_replace_an_invented_quote_with_exact_source_words(
+    original, replacement, source, expected
+):
+    from src.publication.article_editor import _preserves_existing_direct_quotes
+
+    assert _preserves_existing_direct_quotes(original, replacement, (source,)) is expected
+
+
+def test_only_quotable_supports_authorize_a_new_quote():
+    from types import SimpleNamespace
+
+    from src.publication.article_editor import _quotable_source_texts
+
+    def support(**changes):
+        values = {
+            "source_text": "свет дали",
+            "publication_use": "PUBLISH",
+            "evidence_kind": "community_report",
+            "support_kind": "evidence",
+        }
+        return SimpleNamespace(**(values | changes))
+
+    context = SimpleNamespace(
+        support_by_id={
+            "ok": support(),
+            "context": support(publication_use="CONTEXT"),
+            "question": support(evidence_kind="resident_question"),
+            "operational": support(support_kind="operational"),
+        }
+    )
+
+    assert _quotable_source_texts(context, ("context", "question", "operational", "gone")) == ()
+    assert _quotable_source_texts(context, ("ok",)) == ("свет дали",)
