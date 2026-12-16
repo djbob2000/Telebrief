@@ -76,7 +76,7 @@ sky, clouds, overcast, sun position or light hardness: each of them states a tim
 that the article does not give. Use restrained contrast, natural skin where visible, and enough
 depth of field to keep relevant context legible.
 Name two or three material textures that are visible at the chosen shot scale, and let each surface
-reflect light in its own way (for example matte concrete, painted metal, glass); do not make every
+reflect light in its own way (for example painted metal, glass, wood); do not make every
 surface equally glossy or wet. Texture must not add decay, damage, dirt or wetness that the article
 does not support.
 Use naturally saturated everyday color: true-to-life, clearly colorful hues, not muted, washed-out,
@@ -169,10 +169,10 @@ replace them with an invented description based on the headline:
 # city's look; the scene itself still comes only from the article.
 STYLE_REFERENCE_PREAMBLE = (
     "The attached photographs show ordinary streets and buildings of the real city. Use them "
-    "only as a visual reference for its architecture type, building materials, facade and roof "
-    "colors, greenery and street character. Do not reproduce any specific building, landmark, "
-    "sign, lettering, person or vehicle from them, and do not take their season, weather or "
-    "light. Create a new image of this scene:"
+    "only as a visual reference for its architecture type, building materials, greenery and "
+    "street character. Do not take their colours, season, weather or light: the photographs are "
+    "mostly grey winter scenes. Do not reproduce any specific building, landmark, sign, "
+    "lettering, person or vehicle from them. Create a new image of this scene:"
 )
 
 STYLE_REFERENCE_LIMIT = 2
