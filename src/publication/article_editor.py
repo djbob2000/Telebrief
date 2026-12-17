@@ -25,6 +25,7 @@ from src.publication.article_finalization import (
     article_assessment_input_fingerprint,
     assess_article_draft,
 )
+from src.publication.article_kitchen import repair_chat_kitchen_phrases
 from src.publication.article_material import (
     ArticleMaterialProjection,
     materialize_article_validation_context,
@@ -1655,6 +1656,12 @@ class ArticleEditor:
                     else:
                         quarantine_units.add(finding.unit_id)
                 if new_blockers:
+                    # Codes and unit IDs only: why the changed units are quarantined.
+                    logger.info(
+                        "ArticleEditor pass %d new blockers: %s",
+                        attempt,
+                        ", ".join(sorted({f"{key[1]}:{key[2]}" for key in new_blockers})),
+                    )
                     # Only an explicit changed unit is safe to attribute. An
                     # ARTICLE/DRAFT finding or an unchanged unit rolls back the
                     # entire batch; no guessed subset or combinatorial search.
@@ -4604,7 +4611,11 @@ class ArticleEditor:
                     p_idx += 1
                     continue
 
-                candidate_text = _normalize_homoglyphs(_strip_internal_handles(raw_patch))
+                # The same closed chat-kitchen rewrite as draft preparation: an
+                # editor patch saying "перекличка" must not become a new blocker.
+                candidate_text = repair_chat_kitchen_phrases(
+                    _normalize_homoglyphs(_strip_internal_handles(raw_patch))
+                )
                 if not _preserves_existing_direct_quotes(
                     para.text,
                     candidate_text,
@@ -4664,8 +4675,15 @@ class ArticleEditor:
                     raw_patch,
                     text,
                 )
+                # A sentence the editor kept word for word keeps its original
+                # claim atom, so an untouched writer sentence cannot become a
+                # new blocker merely because the rest of the unit changed.
+                original_claims = {" ".join(claim.text.split()): claim for claim in para.claims}
                 claims = tuple(
-                    ArticleClaimAtom(text=sentence, cited_support_ids=p_sups)
+                    original_claims.get(
+                        " ".join(sentence.split()),
+                        ArticleClaimAtom(text=sentence, cited_support_ids=p_sups),
+                    )
                     for sentence in (sentences or [text])
                 )
 
