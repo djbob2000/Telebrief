@@ -187,6 +187,10 @@ settings:
     article_editor_enabled: true
     article_editor_max_attempts: 3
     article_editor_reasoning_effort: "high"
+    # Article writer (default would be settings.reasoning_effort "low"). One frozen
+    # replay of run 482 (2026-12-17): "high" wrote no inexact quotes and passed on
+    # the first attempt; "low" was rejected twice on quotes.
+    article_writer_reasoning_effort: "high"
     # Frozen windows 316/311/253 (2026-10-07). Haiku 5.5: "none" failed 2/3,
     # "low" passed 3/3, "medium" needed large headroom and wrote longer rosters.
     # Writer-only: gpt-6-luna passed 3/3 at none and low (low: fewer reader
