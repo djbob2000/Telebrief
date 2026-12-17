@@ -2682,13 +2682,19 @@ class ArticleEditor:
                         # nowhere in its section. Offer eligible supports
                         # lexically anchored in its own text first; the patch
                         # is still re-grounded against this exact allowlist.
-                        p_sups = [
-                            sid
-                            for sid in _reground_support_ids(
-                                p.text, context, minimum_shared_stems=3
-                            )
-                            if support_text(sid)
-                        ][:_MAX_EDITOR_SUPPORTS]
+                        # Short chat remarks («В центре цирк») share fewer
+                        # stems with prose, so two shared stems are the
+                        # fallback when no support shares three.
+                        for minimum_stems in (3, 2):
+                            p_sups = [
+                                sid
+                                for sid in _reground_support_ids(
+                                    p.text, context, minimum_shared_stems=minimum_stems
+                                )
+                                if support_text(sid)
+                            ][:_MAX_EDITOR_SUPPORTS]
+                            if p_sups:
+                                break
                     if not p_sups:
                         sec_sups: list[str] = []
                         for other_p in sec.paragraphs:

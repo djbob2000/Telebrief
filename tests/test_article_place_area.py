@@ -188,3 +188,14 @@ def test_mismatch_names_the_place_and_the_area_for_the_editor(resolver):
     assert _mismatch_pairs("На Горе на улице Пушкина света нет.", resolver) == [
         ("улице пушкина", "горе")
     ]
+
+
+def test_street_inside_a_city_part_umbrella_is_not_a_wrong_area(resolver):
+    # Run 483: Герцена lies in Колония, which belongs to the lower city.
+    text = "В нижней части города на улице Герцена света нет шестые сутки."
+    assert _mismatches(text, resolver) == []
+
+
+def test_street_outside_a_city_part_umbrella_is_still_flagged(resolver):
+    # Гетьманская is on Гора, not in the lower city.
+    assert _mismatches("В нижней части города на улице Гетьманской света нет.", resolver)

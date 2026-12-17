@@ -2498,7 +2498,13 @@ def _place_area_mismatch_entities(
                 shared_views = {key.split(":", 1)[0] for key in place_area_keys} & {
                     key.split(":", 1)[0] for key in nearest_area_keys
                 }
-                if shared_views and not (place_area_keys & nearest_area_keys):
+                if _is_city_part_umbrella(place_resolver, nearest_area):
+                    # A whole part of town («нижняя часть города») covers every
+                    # district in it: only a different city part is a mismatch.
+                    mismatched = _place_outside_area(entity, nearest_area, place_resolver)
+                else:
+                    mismatched = bool(shared_views) and not (place_area_keys & nearest_area_keys)
+                if mismatched:
                     mismatched_place_entities.append(entity)
                     if mismatched_pairs is not None:
                         mismatched_pairs.append((entity, nearest_area))
@@ -2578,6 +2584,11 @@ def _area_keys_in_view(resolver: Any, entity: Any, view: str) -> set[str]:
     return {
         key for key in resolver.geographic_area_group_keys(entity) if key.startswith(f"{view}:")
     }
+
+
+def _is_city_part_umbrella(resolver: Any, area: Any) -> bool:
+    check = getattr(resolver, "is_city_part_umbrella", None)
+    return callable(check) and bool(check(area))
 
 
 def _place_outside_area(place: Any, area: Any, resolver: Any) -> bool:
