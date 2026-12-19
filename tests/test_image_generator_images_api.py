@@ -235,3 +235,13 @@ async def test_google_image_fallback_uses_declared_model(monkeypatch, tmp_path) 
         "/models/gemini-3.1-flash-lite-image:generateContent?key=g1"
         in GoogleImageClient.calls[0][0]
     )
+
+
+def test_scene_prompt_forbids_a_flat_full_frame_building_facade():
+    # Run 483: "eye height, 25 m, nine-storey block filling the frame" became a flat elevation.
+    from src.image_generator import IMAGE_PROMPT_SYSTEM_INSTRUCTION
+
+    text = " ".join(IMAGE_PROMPT_SYSTEM_INSTRUCTION.split())
+    assert "never a flat, straight-on facade that fills the frame" in text
+    assert "oblique three-quarter angle" in text
+    assert "Do not add signs, numbers or labels to the building." in text

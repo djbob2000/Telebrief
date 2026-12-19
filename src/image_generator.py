@@ -70,6 +70,10 @@ shot scale and viewpoint: an eye-level environmental shot with a natural 35mm pe
 closer object/detail view with a natural 50mm perspective. State the camera height, the approximate
 distance to the subject, and what the frame includes as separate choices: shot scale, distance and
 lens are different things. Do not prescribe contradictory lenses or excessive camera settings.
+Keep height, distance and framing physically consistent. A multi-storey building seen from eye level
+is never a flat, straight-on facade that fills the frame: show it at an oblique three-quarter angle
+with the ground, its entrance and a strip of sky in frame, or frame only part of it (a few floors
+or one entrance) from a matching distance. Do not add signs, numbers or labels to the building.
 Name one main light source and its direction, and keep shadows and highlights consistent with it.
 When time and weather are unknown, use neutral, evenly lit natural daylight and do not mention the
 sky, clouds, overcast, sun position or light hardness: each of them states a time of day or weather
