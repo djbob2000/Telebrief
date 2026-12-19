@@ -686,6 +686,14 @@ _ELLIPTICAL_AVAILABILITY_RE = re.compile(
     r"подал\w*|подают|вернул\w*|появил\w*|пропал\w*)\b",
     re.IGNORECASE,
 )
+# Other ways a remark states availability once the conversation has settled the
+# service: "Вчера был", "Не везде", "Дошла". A bare duration ("почти двое суток")
+# stays out: it does not say whether the service was on or off.
+_CONVERSATION_STATUS_RE = re.compile(
+    r"\b(?:был[аои]?|будет|дош[её]л|дошл[аои]|жд[её]м|не\s+везде)\b",
+    re.IGNORECASE,
+)
+_QUESTION_SENTENCE_RE = re.compile(r"[^.!?\n]*\?+")
 _ELLIPTICAL_REMARK_MAX_WORDS = 24
 
 
@@ -697,16 +705,19 @@ def _conversation_names_omitted_service(
     """Return True for a short status remark whose service only the conversation names.
 
     "Колония нету" says what is missing only because everyone around it talks
-    about electricity. The remark must state availability itself, must not be a
-    question, and must not name any service of its own.
+    about electricity. The remark must state availability itself, outside any
+    question it also asks, and must not name any service of its own.
     """
+    statement = _QUESTION_SENTENCE_RE.sub(" ", source_text)
     return (
         conversation_family is not None
         and unsupported_families == {conversation_family}
-        and "?" not in source_text
         and len(source_text.split()) <= _ELLIPTICAL_REMARK_MAX_WORDS
         and not (_detect_service_families(source_text) & SUPPLY_FAMILIES)
-        and _ELLIPTICAL_AVAILABILITY_RE.search(source_text) is not None
+        and (
+            _ELLIPTICAL_AVAILABILITY_RE.search(statement) is not None
+            or _CONVERSATION_STATUS_RE.search(statement) is not None
+        )
     )
 
 

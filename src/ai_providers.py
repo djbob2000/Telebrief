@@ -7,7 +7,7 @@ import os
 import re
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -151,6 +151,8 @@ class RoutedModelRejectedError(EnvelopeFailureFacts, RuntimeError):
     """A streamed call was closed at once because the router picked a rejected member.
 
     The first stream chunk names the member, so the rest of the answer is never read.
+    A member that stays silent past ROUTED_FIRST_CHUNK_TIMEOUT_SECONDS is given up too;
+    then ``routed_model`` is None.
     """
 
 
@@ -339,11 +341,34 @@ def routed_model_rejection(models: frozenset[str]) -> Iterator[None]:
         _REJECTED_ROUTED_MODELS.reset(token)
 
 
+# How long to wait for the chunk that names the router's pick. Measured on 2026-12-19
+# (95 calls): accepted members sent it within 5 s, the rejected one after 76 s (median).
+ROUTED_FIRST_CHUNK_TIMEOUT_SECONDS = 20.0
+
+
+async def _chunks_after_prompt_start(stream: Any) -> AsyncIterator[Any]:
+    """Yield stream chunks, giving up on a member that does not start answering."""
+    chunks = aiter(stream)
+    try:
+        async with asyncio.timeout(ROUTED_FIRST_CHUNK_TIMEOUT_SECONDS):
+            first = await anext(chunks, None)
+    except TimeoutError as exc:
+        raise RoutedModelRejectedError(
+            "The router's pick sent nothing in time; the stream was closed"
+        ) from exc
+    if first is None:
+        return
+    yield first
+    async for chunk in chunks:
+        yield chunk
+
+
 async def _collect_routed_stream(stream: Any, rejected: frozenset[str]) -> Any:
     """Rebuild a completion from a stream, closing it at once for a rejected member.
 
     The router names the member it picked in the first chunk. A rejected member ends the
-    call there; any other answer is assembled into the same shape a non-streamed call gives.
+    call there, and so does a pick that stays silent; any other answer is assembled into
+    the same shape a non-streamed call gives.
     """
     response_id: str | None = None
     created: int | None = None
@@ -353,7 +378,7 @@ async def _collect_routed_stream(stream: Any, rejected: frozenset[str]) -> Any:
     parts: list[str] = []
     member_checked = False
     try:
-        async for chunk in stream:
+        async for chunk in _chunks_after_prompt_start(stream):
             if response_id is None and isinstance(getattr(chunk, "id", None), str):
                 response_id = chunk.id
             if created is None and isinstance(getattr(chunk, "created", None), int):

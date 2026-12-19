@@ -142,6 +142,7 @@ async def complete_json_envelope(
         attempt_number += 1
         started = time.monotonic()
         cut_off_by_cap = False
+        rejected_pick = False
         try:
             raw = await request()
         except Exception as exc:
@@ -151,6 +152,7 @@ async def complete_json_envelope(
             kind: EnvelopeKind = "degenerate_failure"
             raw = None
             cut_off_by_cap = _failure_is_token_cap(exc)
+            rejected_pick = _failure_is_rejected_pick(exc)
         else:
             kind = classify_json_envelope(raw)
             metadata = _last_metadata(ai)
@@ -158,7 +160,10 @@ async def complete_json_envelope(
             completion_tokens = metadata.get("completion_tokens")
             finish_reason = metadata.get("finish_reason")
 
-        excluded = isinstance(routed_model, str) and routed_model in EXCLUDED_ROUTED_MODELS
+        # A pick that stayed silent has no name, but it says as little about the request.
+        excluded = rejected_pick or (
+            isinstance(routed_model, str) and routed_model in EXCLUDED_ROUTED_MODELS
+        )
         if excluded:
             # Readable, empty or cut off, an answer from an excluded model is not used.
             # Its cut-off is that model's own loop, so the batch is not split for it.
@@ -213,6 +218,13 @@ async def complete_json_envelope(
         if remaining_seconds is not None and remaining_seconds() < retry_min_seconds:
             break
     return EnvelopeOutcome(raw=None, attempts=tuple(attempts), degenerate=True)
+
+
+def _failure_is_rejected_pick(exc: BaseException) -> bool:
+    """Whether the call was closed because of the router's pick, named or silent."""
+    if isinstance(exc, ProviderCascadeError):
+        return "excluded_model" in set(exc.failure_kinds)
+    return isinstance(exc, RoutedModelRejectedError)
 
 
 def _failure_is_token_cap(exc: BaseException) -> bool:

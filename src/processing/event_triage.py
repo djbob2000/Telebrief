@@ -76,6 +76,33 @@ logger = logging.getLogger(__name__)
 
 TRIAGE_VERSION = "v20"
 
+# What to tell the model when a Story is asked again after a deterministic check
+# refused its answer. Without the note the same input tends to give the same refusal.
+# A note only restates rules of the system prompt, so it needs no version bump.
+GATE_CORRECTION_NOTES: Mapping[str, str] = {
+    "unsupported_publish_extraction": (
+        "an evidence item stated a service (electricity, water, gas, heating, internet), "
+        "a state, a place or a number that the Story's own messages do not state. "
+        "Write each item only from the words of the messages it cites. Never name a "
+        "service that the messages leave unnamed unless the CHAT TIMELINE rule settles it, "
+        "never replace it with a vague word such as «услуга», and never add a consequence "
+        "for another service. If a message cannot be "
+        "understood without such a guess, mark its item CONTEXT instead of PUBLISH."
+    ),
+    "context_detail_in_summary": (
+        "headline or digest_summary named a place or number that only another message of "
+        "the CHAT TIMELINE states. Use only details from the Story's own messages."
+    ),
+    "keep_without_valid_brief": (
+        "retention was KEEP without a valid brief_payload. A KEEP needs enrichment BRIEF "
+        "or ANALYZE and a complete brief_payload."
+    ),
+    "scope_basis_fragment_not_in_story": (
+        "scope_basis_fragment_ids contained an id that does not belong to the Story. "
+        "Use only the fragment ids printed under the Story."
+    ),
+}
+
 # An explicit claim that the supplied input is absent is a response failure,
 # not a geographic or editorial judgment. Keep this narrow: uncertainty about
 # locality or evidence is still a legitimate classification.
@@ -851,8 +878,13 @@ class StoryTriageService:
         max_output_tokens: int | None = None,
         max_input_chars: int | None = None,
         remaining_seconds: Callable[[], float] | None = None,
+        refused_reason: str | None = None,
     ) -> StoryGateBatchResult:
-        """Run batch Gate V2 classification on story clusters."""
+        """Run batch Gate V2 classification on story clusters.
+
+        ``refused_reason`` is the check that refused the previous answer for these
+        Stories; its note from GATE_CORRECTION_NOTES is added to the request.
+        """
         if not stories:
             return StoryGateBatchResult(results=(), deferred_story_ids=())
 
@@ -1214,6 +1246,10 @@ class StoryTriageService:
             f"CRITICAL INSTRUCTION: Your JSON output must contain a 'results' array with EXACTLY {len(uncached_stories)} elements, one for EACH of the requested stories ({story_ids_str}). Do NOT omit any story, do NOT stop after the first story."
         )
 
+        correction = GATE_CORRECTION_NOTES.get(refused_reason or "")
+        if correction is not None:
+            prompt_lines.append(f"CORRECTION: your previous answer was refused: {correction}")
+
         user_prompt = "\n".join(prompt_lines)
         prompt_hash = hashlib.sha256(
             f"{_GATE_V2_SYSTEM_PROMPT}\n{user_prompt}".encode("utf-8")
@@ -1399,17 +1435,15 @@ class StoryTriageService:
                 routed or "-",
                 len(uncached_stories),
             )
-            if last_attempt is not None and last_attempt.kind == "excluded_model":
-                alert = (
-                    f"Gate: роутер выбирал исключённую модель {routed} "
-                    f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено."
-                )
-            else:
-                alert = (
+            # The router picking an excluded model is expected and the Stories wait for the
+            # next cycle, so it is only logged. The authority alerts when a Story runs out
+            # of attempts.
+            if last_attempt is None or last_attempt.kind != "excluded_model":
+                notify_admins(
                     f"Gate: модель {routed or 'неизвестна'} ответила без читаемого JSON "
-                    f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено."
+                    f"{len(envelope.attempts)} раз подряд; {len(uncached_stories)} сюжетов отложено.",
+                    dedupe_key=f"degenerate-envelope:{routed or 'unknown'}",
                 )
-            notify_admins(alert, dedupe_key=f"degenerate-envelope:{routed or 'unknown'}")
             return StoryGateBatchResult(
                 results=tuple(valid_results),
                 deferred_story_ids=tuple(s.story_id for s in uncached_stories),

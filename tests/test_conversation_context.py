@@ -477,7 +477,18 @@ def _check_claim(
 
 @pytest.mark.parametrize(
     "remark",
-    ["Колония нету", "Выключили", "на Гайдара нет", "Целинная есть.", "Азмол дали но не везде"],
+    [
+        "Колония нету",
+        "Выключили",
+        "на Гайдара нет",
+        "Целинная есть.",
+        "Азмол дали но не везде",
+        "Вчера был",
+        "Колония, ждём завтра",
+        "Не везде",
+        # The state stands outside the question the remark also asks.
+        "Дали в 13:40. Считается за 13? Вырубили через 50 мин",
+    ],
 )
 def test_conversation_confirms_the_service_of_a_short_status_remark(remark: str) -> None:
     item, reasons = _check_claim(_power_claim(), remark)
@@ -513,6 +524,10 @@ def test_a_state_inferred_from_the_conversation_is_never_operational() -> None:
         ("В Колонии нет света", "Колония нету", None),
         # A question is not a report, even with a state word.
         ("На Гайдара есть свет", "На Гайдара есть?", "power"),
+        # The state word stands only inside the question of a longer remark.
+        ("На Гайдара есть свет", "Привет всем. На Гайдара есть?", "power"),
+        # A bare duration does not say whether the service was on or off.
+        ("На Морозова нет света двое суток", "На Морозова почти двое суток", "power"),
         # No availability in the remark at all.
         ("Света нет, завтраками кормят", "Каждый день завтраками кормят", "power"),
         # The remark names a different service than the claim.

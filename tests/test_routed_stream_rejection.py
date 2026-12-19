@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from types import SimpleNamespace
 
 import pytest
 
+from src import ai_providers
 from src.ai_providers import (
     OpenAIProvider,
     ProviderCascade,
@@ -222,3 +224,34 @@ async def test_cascade_reports_the_rejected_member_for_the_envelope():
 
     assert set(raised.value.failure_kinds) == {"excluded_model"}
     assert raised.value.slot_failures[-1].routed_model == NANO
+
+
+class _SilentStream(_Stream):
+    """A pick that accepts the request and then sends nothing."""
+
+    async def __anext__(self):
+        await asyncio.sleep(60)
+        raise StopAsyncIteration
+
+
+@pytest.mark.asyncio
+async def test_silent_pick_is_given_up_and_reasked_outside_the_budget(monkeypatch):
+    monkeypatch.setattr(ai_providers, "ROUTED_FIRST_CHUNK_TIMEOUT_SECONDS", 0.01)
+    silent = [_SilentStream([]), _SilentStream([])]
+    good = _Stream([_chunk(model=GOOD, text='{"results": []}', finish="stop", usage=_USAGE)])
+    provider, _ = _provider([*silent, good])
+    cascade = ProviderCascade([("openrouter-processing", provider, FREE)], logging.getLogger("t"))
+
+    async def request() -> str:
+        with routed_model_rejection(EXCLUDED_ROUTED_MODELS):
+            return await cascade.chat_completion(
+                messages=[{"role": "user", "content": "hi"}], model=FREE
+            )
+
+    outcome = await complete_json_envelope(
+        request, ai=cascade, stage="event_triage", max_envelope_retries=0, retry_min_seconds=0
+    )
+
+    assert outcome.raw == '{"results": []}'
+    assert [a.kind for a in outcome.attempts] == ["excluded_model", "excluded_model", "usable"]
+    assert all(stream.closed for stream in silent)

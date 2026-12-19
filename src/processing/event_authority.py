@@ -15,6 +15,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal, Sequence
 
+from src.admin_alerts import notify_admins
 from src.config_loader import load_config
 from src.domain.event_authority import AuthorityTarget
 from src.domain.event_clusters import StoryClusterState
@@ -65,28 +66,21 @@ def singleton_recovery_fields(
 # provider timeout and exhausting the assignment on a runaway generation.
 SINGLETON_RECOVERY_MAX_OUTPUT_TOKENS = 8_192
 
-# Invalid reasons that a deterministic check, not the batch, produced: the story
-# alone gets the same input and the same check, so it is not re-sent alone and
-# goes straight to the ordinary retry backoff (none of 14 such calls recovered
-# on 2026-11-19).
-SINGLETON_UNRECOVERABLE_REASONS = frozenset({"unsupported_publish_extraction"})
-
 
 def singleton_recoverable_story_ids(
     result: StoryGateBatchResult, *, invalid_recovery_enabled: bool = True
 ) -> set[int]:
-    """Stories worth re-sending alone: missing ones, and invalid ones a batch can explain.
+    """Stories worth re-sending alone: missing and invalid ones.
+
+    A re-sent invalid story carries a note about the check that refused it
+    (GATE_CORRECTION_NOTES), so it does not repeat the same request.
 
     With invalid recovery disabled only missing stories are re-sent alone; invalid
     stories wait for the ordinary batch retry instead.
     """
     if not invalid_recovery_enabled:
         return set(result.missing_story_ids)
-    return set(result.missing_story_ids) | {
-        story_id
-        for story_id in result.invalid_story_ids
-        if result.invalid_reasons.get(story_id) not in SINGLETON_UNRECOVERABLE_REASONS
-    }
+    return set(result.missing_story_ids) | set(result.invalid_story_ids)
 
 
 @dataclass(frozen=True)
@@ -478,6 +472,7 @@ class EventAuthorityService:
                                 ),
                                 max_input_chars=max_input_chars,
                                 remaining_seconds=remaining_provider_time,
+                                refused_reason=result.invalid_reasons.get(item.target.story_id),
                             ),
                             timeout=max(0.0, remaining),
                         )
@@ -516,6 +511,7 @@ class EventAuthorityService:
                 heartbeat_stop.set()
                 await heartbeat_task
 
+            envelope_exhausted = 0
             durable_failure_ids = deferred - recoverable
             stats.unresolved = len(durable_failure_ids)
             if durable_failure_ids:
@@ -556,6 +552,7 @@ class EventAuthorityService:
                         )
                         if retry_decision.exhausted:
                             stats.newly_exhausted += 1
+                            envelope_exhausted += error_kind == "degenerate_envelope"
                         else:
                             stats.next_retry_at = _earliest(
                                 stats.next_retry_at, retry_decision.next_retry_at
@@ -570,6 +567,13 @@ class EventAuthorityService:
                             exhausted=retry_decision.exhausted,
                             prompt_hash=prompt_hash,
                         )
+
+            if envelope_exhausted:
+                notify_admins(
+                    f"Gate: {envelope_exhausted} сюжетов остались без оценки: модели "
+                    f"{cfg.degenerate_max_attempts} циклов подряд не дали пригодного ответа.",
+                    dedupe_key="gate-envelope-exhausted",
+                )
 
             enrichment: list[AuthorityTarget] = []
             async with self.runtime.uow.transaction() as conn:

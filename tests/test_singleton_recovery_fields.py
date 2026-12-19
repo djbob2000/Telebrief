@@ -61,8 +61,7 @@ def test_recovered_singleton_is_reported():
     assert fields["singleton_error_kind"] is None
 
 
-def test_rejected_extraction_is_not_re_sent_alone():
-    # A deterministic check rejected 8; alone it gets the same input and the same check.
+def test_rejected_extraction_is_re_sent_alone():
     result = _batch(
         deferred_story_ids=(7, 8, 9),
         missing_story_ids=(7,),
@@ -70,4 +69,4 @@ def test_rejected_extraction_is_not_re_sent_alone():
         batch_error_kind="invalid_response",
         invalid_reasons={8: "unsupported_publish_extraction", 9: "invalid_scope"},
     )
-    assert singleton_recoverable_story_ids(result) == {7, 9}
+    assert singleton_recoverable_story_ids(result) == {7, 8, 9}

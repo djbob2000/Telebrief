@@ -320,3 +320,32 @@ async def test_partial_batch_keeps_valid_decisions_and_defers_only_the_invalid_s
     # The valid story's decision is written; the invalid one waits for its retry.
     assert len(conn.decisions) == 1
     assert 10 in conn.decisions[0]
+
+
+@pytest.mark.parametrize("reason", [None, "truncated_envelope", "unsupported_publish_extraction"])
+@pytest.mark.asyncio
+async def test_request_names_the_refusal_only_when_a_note_exists(monkeypatch, reason):
+    prompts: list[str] = []
+
+    class RecordingProvider(Provider):
+        async def chat_completion(self, **kwargs: Any) -> str:
+            prompts.append(kwargs["messages"][-1]["content"])
+            return await super().chat_completion(**kwargs)
+
+    service = StoryTriageService(RecordingProvider([evidence("На Павлова есть свет.")], {}))
+
+    async def no_hints(*args: Any, **kwargs: Any) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(service, "_load_recent_subject_hints", no_hints)
+    story = StoryClusterState(10, [], "test", 0, 1, 1, NOW, NOW, 1, None, None, True, NOW)
+    await service.triage_stories_batch(
+        GateConnection("В Бердянске на Павлова свет есть."),
+        [story],
+        edition_id=1,
+        scope_config=load_config("config.yaml").settings.edition_scopes["berdyansk"],
+        scope_hash="test",
+        source_cutoff_at=NOW,
+        refused_reason=reason,
+    )
+    assert ("CORRECTION:" in prompts[0]) is (reason == "unsupported_publish_extraction")

@@ -295,3 +295,16 @@ async def test_valid_answer_with_rejected_evidence_is_not_reasked(monkeypatch, a
     assert result.envelope_retries == 0
     assert result.invalid_story_ids == (10,)
     assert result.batch_error_kind == "invalid_response"
+
+
+@pytest.mark.asyncio
+async def test_excluded_model_picks_defer_without_an_alert(monkeypatch, alerts):
+    # The router picked the excluded model and the stage ran out of time: the Story waits.
+    excluded = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    result, conn, _ = await run_gate(
+        monkeypatch, [(good_answer(), excluded)], remaining_seconds=lambda: 10.0
+    )
+    assert result.batch_error_kind == "degenerate_envelope"
+    assert result.deferred_story_ids == (10,)
+    assert conn.decisions == []
+    assert alerts == []
