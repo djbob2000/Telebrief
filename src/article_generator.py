@@ -352,10 +352,10 @@ def _ground_draft_in_coverage_plan(
         ]
     else:
         matched_t_sups: list[str] = []
-        if support_stems and parsed.get("title"):
-            t_text = str(parsed["title"])
-            t_stems = _extract_distinctive_stems(t_text)
-            t_nums = set(re.findall(r"\b\d+\b", t_text))
+        t_text = str(parsed.get("title") or "")
+        t_stems = _extract_distinctive_stems(t_text)
+        t_nums = set(re.findall(r"\b\d+\b", t_text))
+        if support_stems and t_text:
             for sid, s_stems in support_stems.items():
                 shared_st = t_stems & s_stems
                 s_text = getattr(support_by_id.get(sid), "text", "")
@@ -363,8 +363,29 @@ def _ground_draft_in_coverage_plan(
                 shared_nums = t_nums & s_nums_sup
                 if len(shared_st) >= 2 or (shared_st and shared_nums) or len(shared_nums) >= 2:
                     matched_t_sups.append(sid)
+
+        # These IDs are matched by shared words, not cited by the writer, so an old report
+        # that only repeats current ones must not make the title look historical. Old
+        # evidence is dropped only when current evidence covers every title word and number
+        # it matched. Otherwise it stays, and HISTORICAL_CONTEXT_UNFRAMED can still block a
+        # title that presents an old detail as news.
+        def title_terms(sid: str) -> set[str]:
+            support = support_by_id[sid]
+            numbers = set(
+                re.findall(r"\b\d+\b", f"{support.text or ''} {support.source_text or ''}")
+            )
+            return (t_stems & support_stems[sid]) | (t_nums & numbers)
+
+        current_ids = set(curr_pub_sups)
+        current_terms: set[str] = set()
+        for sid in matched_t_sups:
+            if sid in current_ids:
+                current_terms |= title_terms(sid)
         parsed["title_support_ids"] = [
-            sid for sid in dict.fromkeys(matched_t_sups) if is_citable_writer_support(sid)
+            sid
+            for sid in matched_t_sups
+            if support_by_id[sid].temporal_role != "HISTORICAL_CONTEXT"
+            or not title_terms(sid) <= current_terms
         ]
 
     if support_stems and parsed.get("lead"):
