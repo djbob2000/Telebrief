@@ -15,8 +15,8 @@ from src.publication.article_temporal_checks import ARTICLE_TEMPORAL_WRITER_RULE
 if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
-ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v17-language-integrity"
-DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v27-building-tenant"
+ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v18-calendar-and-translation"
+DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v28-translation"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
     "In reporting metadata, reply-parent, parent message and «родительское сообщение» "
@@ -81,6 +81,8 @@ Output ordinary Markdown only: one title, a lead, and thematic chapters with nor
   * Carry uncertainty once, inside the attribution verb («по словам жителя», «жалуются горожане», «считает он»). Do not append disclaimer sentences about the report itself, such as «Это свидетельство жителя, а не подтверждение», «официальных сведений в материалах нет», «это наблюдение не означает…», «в материалах нет данных о…» or «конкретные районы не назывались, поэтому…». When a place, date or cause is unknown, simply do not state one. The words «материалы», «досье», «сообщение» and «источник» describe our kitchen, not the city: never mention them.
   * Write about the city, not about the message stream. Avoid narrating messages: «В сообщении от 11 октября житель рассказал», «в другом сообщении», «по опубликованному сообщению». Open with the place, the service or the event, and attach the attribution naturally.
   * Language integrity: write only in {output_language}. Use Latin letters only for source-supported brand or model names. Never insert a word or characters from another script (for example Chinese characters); replace such a fragment with wording in {output_language} supported by the material (UNEXPECTED_SCRIPT_IN_TEXT).
+  * Translate every common word of a Ukrainian source into {output_language}. Do not respell it with Russian letters: «водогін» is «водопровод», «залякування» is «запугивание». Keep technical terms as the source gives them: «переврезка водовода» is not «перевязка».
+  * Take the weekday of a date only from the CALENDAR block. If the calendar does not list the date, give the date without a weekday.
 - Geographic order & area consistency (prevention of ARTICLE_PLACE_AREA_MISMATCH):
   * Keep each paragraph focused on one neighborhood or topographical zone when possible. A concise localized contrast may name two areas in the same sentence or paragraph when the evidence supports conditions in both; one eligible source is sufficient, and no independent corroboration is required. Do not transfer details from one area to another or imply a citywide state from local observations.
   * There is no fixed district-count limit. Name places only as broadly as the evidence supports, keep each location attached to its own observation, and use a clear transition when contrasting areas. ARTICLE_PLACE_AREA_MISMATCH concerns assigning a place to the wrong area; mentioning several correctly grounded areas is not itself a mismatch.
@@ -280,6 +282,8 @@ Editorial craft:
   source-supported brand or model names and never insert a word or characters from
   another script (for example Chinese characters). Replace such a fragment with
   wording in {output_language} from the cited facts (UNEXPECTED_SCRIPT_IN_TEXT).
+  Translate common words of a Ukrainian source, do not respell them: «водогін» is
+  «водопровод», not «водогон». Keep technical terms: «переврезка» is not «перевязка».
 - Preserve distinct durations, times, prices, locations and resident workarounds. Shared
   facts need stating once, with all corresponding IDs. Compression removes repetition,
   not useful concrete detail. Avoid generic commentary such as 'горожане адаптируются'.

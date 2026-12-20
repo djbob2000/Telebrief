@@ -68,7 +68,7 @@ def _patch_with_context(monkeypatch, draft: StructuredArticleDraft, text: str):
     outcomes: dict[str, dict[str, str]] = {}
     editor = ArticleEditor(provider=MagicMock(), model="anthropic/claude-haiku-5.5")
     result = editor.apply_patches(
-        draft, {"P001": text}, context=MagicMock(), patch_outcomes=outcomes
+        draft, {"P001": text}, context=MagicMock(edition_slug="berdyansk"), patch_outcomes=outcomes
     )
     return result.sections[0].paragraphs[0], outcomes["P001"]
 

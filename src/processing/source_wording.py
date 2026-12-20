@@ -17,6 +17,12 @@ from src.domain.event_payload import EventPayload
 _STREET_PHRASE_RE = re.compile(
     r"(?P<head>[А-Яа-яЁё]{5,})\s+(?:на|по)\s+(?:улице|ул\.)\s*(?P<name>[А-ЯЁ][а-яё-]{3,})"
 )
+# A pipe with a proper name: «водовода на Самотёк». Other nouns are left alone, because
+# residents often drop a correct «на» («отключили Горького»).
+_NAMED_PIPE_RE = re.compile(
+    r"(?P<head>\b(?:[Вв]одовод|[Вв]одопровод|[Тт]рубопровод|[Кк]оллектор)[а-яё]*)\s+(?:на|по)\s+"
+    r"(?P<name>[А-ЯЁ][а-яё-]{3,})"
+)
 _HEAD_STEM_LENGTH = 5
 _EMERGENCY_WORKS_RE = re.compile(r"\bаварийн\w+\s+(?=работ)", re.IGNORECASE)
 _EMERGENCY_SIGNAL_RE = re.compile(
@@ -42,7 +48,7 @@ def _drop_invented_street(text: str, source: str) -> str:
             return f"{match['head']} {match['name']}"
         return match.group()
 
-    return _STREET_PHRASE_RE.sub(restore, text)
+    return _NAMED_PIPE_RE.sub(restore, _STREET_PHRASE_RE.sub(restore, text))
 
 
 def restore_source_wording(text: str, source_texts: Sequence[str]) -> str:

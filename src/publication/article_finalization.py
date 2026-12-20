@@ -26,7 +26,6 @@ from src.publication.article_coverage_diagnostics import (
     ArticleCoverageDiagnostics,
     diagnose_article_coverage,
 )
-from src.publication.article_kitchen import repair_chat_kitchen_phrases
 from src.publication.article_length import ArticleLengthProfile
 from src.publication.article_material import (
     ArticleMaterialProjection,
@@ -62,6 +61,7 @@ from src.publication.article_validator import (
     ArticleValidationResult,
     validate_article_draft,
 )
+from src.publication.article_wording import repair_reader_wording
 from src.publication.article_writer_context import ARTICLE_WRITER_CONTEXT_VERSION
 from src.publication.errors import (
     ArticlePublicationRejected,
@@ -1321,12 +1321,15 @@ def _prepare_text_and_claims(
         dict.fromkeys((*support_ids, *(sid for claim in claims for sid in claim.cited_support_ids)))
     )
     citable_unit_ids = _citable_support_ids(all_unit_support_ids, context, material_projection)
+    cited_supports = [context.support_by_id[sid] for sid in citable_unit_ids]
+
+    def repair_wording(value: str) -> str:
+        return repair_reader_wording(value, context, cited_supports)
+
     prepared_text = _wrap_supported_organization_names(
         standardize_edition_terminology(
             normalize_edition_place_government(
-                standardize_edition_area_slang(
-                    repair_chat_kitchen_phrases(text), context.edition_slug
-                ),
+                standardize_edition_area_slang(repair_wording(text), context.edition_slug),
                 context.edition_slug,
             ),
             context.edition_slug,
@@ -1353,7 +1356,7 @@ def _prepare_text_and_claims(
                 standardize_edition_terminology(
                     normalize_edition_place_government(
                         standardize_edition_area_slang(
-                            repair_chat_kitchen_phrases(claim.text), context.edition_slug
+                            repair_wording(claim.text), context.edition_slug
                         ),
                         context.edition_slug,
                     ),

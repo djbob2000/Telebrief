@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from src.domain.edition_terminology import canonical_term_fields
+from src.publication.article_calendar import ArticleCalendar
 from src.publication.article_context import (
     ArticleEditorialContext,
     ArticleSupport,
@@ -49,7 +50,7 @@ ARTICLE_WRITER_MIN_CHARS_PER_TOKEN = 2
 ARTICLE_WRITER_CONTEXT_MAX_CHARS = (
     ARTICLE_WRITER_CONTEXT_WINDOW_TOKENS - ARTICLE_WRITER_COMPLETION_TOKENS
 ) * ARTICLE_WRITER_MIN_CHARS_PER_TOKEN
-ARTICLE_WRITER_CONTEXT_VERSION = "event-article-context-v7-speaker-send-time"
+ARTICLE_WRITER_CONTEXT_VERSION = "event-article-context-v8-calendar"
 _SUPPORT_FACT_MAX_CHARS = 900
 _SUPPORT_SOURCE_MAX_CHARS = 1_800
 _SUPPORT_COMPACT_FACT_MAX_CHARS = 360
@@ -943,6 +944,9 @@ def render_article_writer_context_with_stats(
         blocks.append(
             f"REPORT WINDOW: {context.publication_window.lookback_start.isoformat()} .. {context.publication_window.snapshot_at.isoformat()}"
         )
+        calendar = ArticleCalendar.from_context(context)
+        if calendar is not None:
+            blocks.append(calendar.prompt_block())
         publication_as_of = format_article_context_time(
             context.publication_window.snapshot_at,
             context.edition_timezone,
@@ -1362,6 +1366,9 @@ def render_article_editorial_brief_context(
         blocks.append(
             f"REPORT WINDOW: {window.lookback_start.isoformat()} .. {window.snapshot_at.isoformat()}"
         )
+        calendar = ArticleCalendar.from_context(context)
+        if calendar is not None:
+            blocks.append(calendar.prompt_block())
         as_of = format_article_context_time(window.snapshot_at, context.edition_timezone)
         if as_of:
             blocks.append(f"PUBLICATION AS OF: {as_of}")

@@ -16,6 +16,7 @@ from time import perf_counter
 from typing import Any, Literal, Sequence
 
 from src.domain.edition_geography import edition_place_government_violations
+from src.publication.article_calendar import ArticleCalendar, weekday_date_mismatches
 from src.publication.article_claims import stem_word
 from src.publication.article_cleaner import unexpected_script_fragments
 from src.publication.article_composition_checks import find_unframed_conflicting_accounts
@@ -46,7 +47,7 @@ from src.publication.article_speaker import speaker_quality_findings
 from src.publication.article_temporal_checks import temporal_quality_findings
 
 QualitySeverity = Literal["repair", "warning", "blocking"]
-ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v14-script-and-place-grammar"
+ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v15-weekday-date"
 logger = logging.getLogger(__name__)
 
 _QUOTE_RE = re.compile(r"[«“„\"]([^»”\"]+)[»”\"]")
@@ -3372,6 +3373,7 @@ def diagnose_article_quality(
                     _support_ids_for_unit(paragraph),
                 )
             )
+    calendar = ArticleCalendar.from_context(context)
     for unit_id, unit_text, unit_support_ids in language_units:
         citable_ids = _citable_support_ids(unit_support_ids, context, material_projection)
         foreign_fragments = unexpected_script_fragments(unit_text or "")
@@ -3389,6 +3391,19 @@ def diagnose_article_quality(
                     ),
                     support_ids=citable_ids,
                     severity="blocking",
+                )
+            )
+        weekday_issues = (
+            weekday_date_mismatches(unit_text or "", calendar) if calendar is not None else ()
+        )
+        if weekday_issues:
+            findings.append(
+                ArticleReaderQualityFinding(
+                    code="WEEKDAY_DATE_MISMATCH",
+                    unit_id=unit_id,
+                    message=f"День недели не совпадает с датой: {', '.join(weekday_issues)}.",
+                    support_ids=citable_ids,
+                    severity="repair",
                 )
             )
         place_issues = edition_place_government_violations(unit_text or "", context.edition_slug)

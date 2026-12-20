@@ -25,7 +25,6 @@ from src.publication.article_finalization import (
     article_assessment_input_fingerprint,
     assess_article_draft,
 )
-from src.publication.article_kitchen import repair_chat_kitchen_phrases
 from src.publication.article_material import (
     ArticleMaterialProjection,
     materialize_article_validation_context,
@@ -59,6 +58,7 @@ from src.publication.article_validator import (
     ArticleValidationIssue,
     ArticleValidationResult,
 )
+from src.publication.article_wording import repair_reader_wording
 from src.publication.article_writer_context import sanitize_writer_source_text
 
 logger = logging.getLogger(__name__)
@@ -3491,6 +3491,11 @@ class ArticleEditor:
                 "если факт без него не передать. Не добавляйте новых фактов, чисел или "
                 "имён и не оставляйте иноязычные символы в тексте."
             ),
+            "WEEKDAY_DATE_MISMATCH": (
+                " -> День недели не совпадает с датой. Проверьте дату по показанным "
+                "подтверждениям: оставьте только дату, если источник её называет, или "
+                "только день недели, если источник называет его. Не меняйте остальное."
+            ),
             "LOCAL_PLACE_GOVERNMENT": (
                 " -> Исправьте только предлог и форму местного названия по правилам "
                 "издания: пишите «на Стекловолокно» (название не склоняется, не "
@@ -4065,7 +4070,11 @@ class ArticleEditor:
                     raise ValueError("direct_quote_words_changed")
                 replacements = []
                 for ordinal, raw_text in enumerate(operation.paragraph_texts, 1):
-                    text = _strip_internal_handles(raw_text.strip())
+                    text = repair_reader_wording(
+                        _strip_internal_handles(raw_text.strip()),
+                        context,
+                        [context.support_by_id[sid] for sid in allowed],
+                    )
                     supports = _reground_support_ids(text, context, allowed)
                     if not supports:
                         raise ValueError("replacement_not_grounded_in_source_supports")
@@ -4429,6 +4438,18 @@ class ArticleEditor:
                 return tuple(allowed_support_ids_by_unit.get(unit_id, ()))
             return tuple(fallback)
 
+        # The same closed rewrites as draft preparation: an editor patch saying
+        # "перекличка" or naming a wrong weekday must not bring the mistake back.
+        def clean_patch(raw: str, support_ids: tuple[str, ...]) -> str:
+            supports = (
+                [context.support_by_id[sid] for sid in support_ids if sid in context.support_by_id]
+                if context is not None
+                else []
+            )
+            return repair_reader_wording(
+                _normalize_homoglyphs(_strip_internal_handles(raw)), context, supports
+            )
+
         title_sups = draft.title_support_ids
         if not title_sups and allowed_support_ids_by_unit is None:
             title_sups = draft.lead_support_ids or (
@@ -4440,7 +4461,7 @@ class ArticleEditor:
         if "TITLE" in patches:
             raw_t = patches["TITLE"].strip()
             if raw_t.upper() not in ("", "[DELETE]", "DELETE", "NONE", "NULL", "[УДАЛИТЬ]"):
-                candidate_title = _normalize_homoglyphs(_strip_internal_handles(raw_t))
+                candidate_title = clean_patch(raw_t, allowed_ids("TITLE", tuple(title_sups)))
                 quotes_preserved = _preserves_existing_direct_quotes(
                     draft.title,
                     candidate_title,
@@ -4480,7 +4501,7 @@ class ArticleEditor:
         lead_sups = draft.lead_support_ids
         if "LEAD" in patches:
             raw_l = patches["LEAD"]
-            candidate_lead = _normalize_homoglyphs(_strip_internal_handles(raw_l))
+            candidate_lead = clean_patch(raw_l, allowed_ids("LEAD", tuple(draft.lead_support_ids)))
             quotes_preserved = _preserves_existing_direct_quotes(
                 draft.lead,
                 candidate_lead,
@@ -4527,7 +4548,9 @@ class ArticleEditor:
             heading_claims = sec.heading_claims
             h_sups = sec.heading_support_ids
             if h_id in patches:
-                candidate_heading = _normalize_homoglyphs(_strip_internal_handles(patches[h_id]))
+                candidate_heading = clean_patch(
+                    patches[h_id], allowed_ids(h_id, tuple(sec.heading_support_ids))
+                )
                 quotes_preserved = _preserves_existing_direct_quotes(
                     sec.heading,
                     candidate_heading,
@@ -4617,11 +4640,7 @@ class ArticleEditor:
                     p_idx += 1
                     continue
 
-                # The same closed chat-kitchen rewrite as draft preparation: an
-                # editor patch saying "перекличка" must not become a new blocker.
-                candidate_text = repair_chat_kitchen_phrases(
-                    _normalize_homoglyphs(_strip_internal_handles(raw_patch))
-                )
+                candidate_text = clean_patch(raw_patch, allowed_ids(p_id, existing_supports))
                 if not _preserves_existing_direct_quotes(
                     para.text,
                     candidate_text,

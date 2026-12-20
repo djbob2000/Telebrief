@@ -613,12 +613,13 @@ def sanitize_digest_narrative_draft(
         standardize_edition_area_slang,
     )
     from src.domain.edition_terminology import standardize_edition_terminology
+    from src.publication.source_language import repair_source_language_words
 
     new_blocks = []
     for b in draft.blocks:
         new_items = []
         for it in b.items:
-            clean_hl = _fix_chat_leaks(it.headline)
+            clean_hl = repair_source_language_words(_fix_chat_leaks(it.headline))
             clean_hl = normalize_edition_place_government(
                 standardize_edition_area_slang(clean_hl, edition_slug), edition_slug
             )
@@ -626,7 +627,7 @@ def sanitize_digest_narrative_draft(
             clean_hl = _fix_attribution_agreement(clean_hl)
             clean_hl = re.sub(r"\s{2,}", " ", clean_hl).strip()
 
-            clean_body = _fix_chat_leaks(it.body)
+            clean_body = repair_source_language_words(_fix_chat_leaks(it.body))
             clean_body = normalize_edition_place_government(
                 standardize_edition_area_slang(clean_body, edition_slug), edition_slug
             )

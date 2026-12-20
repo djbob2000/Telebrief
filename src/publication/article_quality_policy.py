@@ -120,6 +120,13 @@ _POLICIES: dict[str, ArticleQualityFindingPolicy] = {
         "block_publication",
         "A unit contains a word or characters from an alphabet other than Cyrillic or Latin.",
     ),
+    "WEEKDAY_DATE_MISMATCH": ArticleQualityFindingPolicy(
+        "temporal_reference",
+        "repair",
+        "unit",
+        "repair_recommended",
+        "The weekday contradicts its date, and no cited support establishes the date.",
+    ),
     "LOCAL_PLACE_GOVERNMENT": ArticleQualityFindingPolicy(
         "geography_precision",
         "repair",

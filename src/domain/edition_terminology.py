@@ -51,6 +51,14 @@ class StreetNameUnification:
 
 
 @dataclass(frozen=True)
+class ObjectName:
+    """The proper name of an object, such as a water main, that reads like a place."""
+
+    name: str
+    pattern: re.Pattern[str]
+
+
+@dataclass(frozen=True)
 class EditionTerm:
     variant: str
     canonical: str
@@ -171,6 +179,51 @@ def apply_street_name_unification(text: str, streets: tuple[StreetNameUnificatio
     return "".join(parts)
 
 
+def parse_object_names(items: Any) -> tuple[ObjectName, ...]:
+    """Parse ``{object, name, variants}`` entries; malformed entries are ignored."""
+    if not isinstance(items, list):
+        return ()
+    names: list[ObjectName] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("object") or "").strip()
+        name = str(item.get("name") or "").strip()
+        if not _TERM_RE.fullmatch(kind) or not name[:1].isupper():
+            continue
+        spellings = (name, *(str(value).strip() for value in item.get("variants") or ()))
+        alternatives = "|".join(_name_pattern(value) for value in spellings if value)
+        names.append(
+            ObjectName(
+                name=name,
+                pattern=re.compile(
+                    rf"(?<!\w)(?P<object>(?i:{re.escape(kind)})[^\W\d_]*)\s+"
+                    r"(?:(?:на|по|в|к)\s+)?(?:(?:улиц[^\W\d_]*|ул\.)\s*)?"
+                    rf"[«\"“„]?(?:{alternatives})(?!\w)[»\"”]?"
+                ),
+            )
+        )
+    return tuple(names)
+
+
+def apply_object_names(text: str, names: tuple[ObjectName, ...]) -> str:
+    """Write «водовода на Самотёк» as «водовода «Самотёк»» outside direct quotes."""
+    for entry in names:
+        quoted = [match.span() for match in _QUOTED_SPAN_RE.finditer(text)]
+
+        def restore(
+            match: re.Match[str],
+            entry: ObjectName = entry,
+            quoted: list[tuple[int, int]] = quoted,
+        ) -> str:
+            if any(start < match.start() < end for start, end in quoted):
+                return match.group()
+            return f"{match['object']} «{entry.name}»"
+
+        text = entry.pattern.sub(restore, text)
+    return text
+
+
 def _load_geography(edition_slug: str) -> dict[str, Any]:
     slug = (edition_slug or "").strip()
     if not _SLUG_RE.fullmatch(slug):
@@ -200,6 +253,17 @@ def load_street_name_unification(edition_slug: str) -> tuple[StreetNameUnificati
 def load_edition_terminology(edition_slug: str) -> tuple[EditionTerm, ...]:
     """Load the checked-in profile's terminology for one edition slug."""
     return parse_edition_terminology(_load_geography(edition_slug).get("terminology"))
+
+
+@lru_cache(maxsize=16)
+def load_object_names(edition_slug: str) -> tuple[ObjectName, ...]:
+    """Load the checked-in profile's named objects for one edition slug."""
+    return parse_object_names(_load_geography(edition_slug).get("object_names"))
+
+
+def standardize_object_names(text: str, edition_slug: str) -> str:
+    """Keep the name of a declared object from reading as a street or district."""
+    return apply_object_names(text, load_object_names(edition_slug)) if text else text
 
 
 def _replace_term(term: EditionTerm, text: str) -> str:
@@ -240,8 +304,10 @@ def standardize_edition_terminology(text: str, edition_slug: str) -> str:
     """Apply the edition's declared canonical spellings to reader-facing text.
 
     A street with several names in use (an old and a new name) also gets one
-    reader name, so that one item never reads as two different streets.
+    reader name, so that one item never reads as two different streets. A named
+    object, such as a water main, keeps its name in quotes and loses a street word.
     """
+    text = standardize_object_names(text, edition_slug)
     text = apply_edition_terminology(text, load_edition_terminology(edition_slug))
     return apply_street_name_unification(text, load_street_name_unification(edition_slug))
 
