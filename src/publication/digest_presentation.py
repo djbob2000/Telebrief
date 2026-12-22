@@ -2491,7 +2491,6 @@ def _is_fact_noise_sentence(text: str) -> bool:
             "точнее не работает вообще",
             "всем мира",
             "город спит и пусть",
-            "ледян",
             "пальцы рук онемели",
             "издевательств",
             "ваши улицы не касается",
@@ -2710,7 +2709,7 @@ def _is_usable_fact_line(text: str) -> bool:
     # A reply such as "У меня на улице X не работает" has no identified
     # service or event.  A bare predicate must not make it publishable.
     if re.search(r"\bне\s+работа\w*\b", t_l) and not re.search(
-        r"\b(?:свет\w*|электр\w*|вод\w*|газ\w*|отоплен\w*|интернет\w*|связ\w*|светофор\w*|автобус\w*|маршрут\w*|аптек\w*|врач\w*)\b",
+        r"\b(?:свет\w*|электр\w*|вод\w*|газ\w*|отоплен\w*|интернет\w*|связ\w*|светофор\w*|автобус\w*|маршрут\w*|аптек\w*|врач\w*|школ\w*|больниц\w*|рын\w*)\b",
         t_l,
     ):
         return False

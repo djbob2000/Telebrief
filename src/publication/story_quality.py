@@ -221,6 +221,12 @@ _CIVIC_EVENT_TOKENS_RE = re.compile(
     r"(?<!не )стрел[яь]\w*|стрельб\w*|(?:вы|об|по|рас)стрел\w*|постреля\w*|"
     r"прил[её]т\w*|бахну\w*|бахает|бахало|хлопок|хлопк\w*|"
     r"дрон\w*|беспилотн\w*|безпілотн\w*|бпла|"
+    r"бах|сотряс\w*|дрожа\w*|(?<!не )жужж[аи]\w*|"
+    # City life that a resident states without a verb from the list above
+    r"комендантск\w*\s+час\w*|гололёд\w*|гололед\w*|скользк\w*|обесточ\w*|останови\w*|"
+    r"потух\w*|перерыт\w*|перерыли|реставрир\w*|подняли\s+цен\w*|"
+    # The same events in Ukrainian
+    r"вибух\w*|пожеж\w*|перекри\w*|пошкод\w*|зупини\w*|знеструм\w*|"
     # Event / state nouns
     r"авари[яи]|прорыв\w*|ремонт\w*|отключени[ея]|перебо[яев]|восстановлени[ея]|возобновлени[ея]|"
     r"взрыв\w*|обстрел\w*|сирен\w*|пожар\w*|дым\w*|дтп|сбой\w*|неисправност\w*|проблем\w*|"
@@ -705,8 +711,19 @@ def validate_story_publication_eligibility(
     # discusses a situation", etc.).  Such a line is not an event and must not
     # become a digest card merely because the verbs "сообщает" or "обсуждает"
     # satisfy the broad predicate guard.
-    if _CHATTER_META_RE.search(all_story_text) and not _CONCRETE_EVENT_SIGNAL_RE.search(
-        all_story_text
+    from src.publication.digest_presentation import _load_digest_geography_resolver
+    from src.publication.service_state_report import is_located_service_state
+
+    resolver = _load_digest_geography_resolver(edition_slug)
+    reports_service_state = any(
+        is_located_service_state(getattr(item, "text", ""), resolver=resolver)
+        for item in non_question_items
+        if getattr(item, "publication_use", "PUBLISH") == "PUBLISH"
+    )
+    if (
+        _CHATTER_META_RE.search(all_story_text)
+        and not _CONCRETE_EVENT_SIGNAL_RE.search(all_story_text)
+        and not reports_service_state
     ):
         return False, "lacks_meaningful_predicate"
 
@@ -809,7 +826,7 @@ def validate_story_publication_eligibility(
     # Rule 3: at least one substantive evidence item or story summary must contain a meaningful predicate.
     # Structured service_state is not sufficient by itself: corrupted reply metadata can
     # otherwise produce a publishable-looking operational card with no grounded event text.
-    has_predicate = any(
+    has_predicate = reports_service_state or any(
         has_meaningful_predicate(getattr(item, "text", "")) for item in non_question_items
     )
     if not has_predicate:
@@ -855,7 +872,11 @@ def validate_story_publication_eligibility(
     if not any(
         not is_non_editorial_fact(text)
         and (_is_usable_fact_line(text) or _CONCRETE_EVENT_SIGNAL_RE.search(text))
-        and (has_meaningful_predicate(text) or _CONCRETE_EVENT_SIGNAL_RE.search(text))
+        and (
+            has_meaningful_predicate(text)
+            or _CONCRETE_EVENT_SIGNAL_RE.search(text)
+            or (reports_service_state and is_located_service_state(text, resolver=resolver))
+        )
         for text in reader_texts
         if text
     ):
