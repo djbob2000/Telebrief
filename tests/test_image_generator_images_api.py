@@ -244,4 +244,16 @@ def test_scene_prompt_forbids_a_flat_full_frame_building_facade():
     text = " ".join(IMAGE_PROMPT_SYSTEM_INSTRUCTION.split())
     assert "never a flat, straight-on facade that fills the frame" in text
     assert "oblique three-quarter angle" in text
-    assert "Do not add signs, numbers or labels to the building." in text
+    assert "A doorway is in frame only when the action happens at it" in text
+
+
+def test_prompts_do_not_invite_lettering_on_entrances():
+    """Covers of 19-22 December showed invented «ПОДЪЕЗД 3» and «ДОМОФОН» plates."""
+    from src.image_generator import IMAGE_PROMPT_SYSTEM_INSTRUCTION
+
+    text = " ".join(IMAGE_PROMPT_SYSTEM_INSTRUCTION.split())
+    assert "Do not mention lettering, signs, plates, numbers or languages at all" in text
+    assert "the whole entrance" not in text and "Any lettering that remains visible" not in text
+    assert "Any visible lettering" not in IMAGE_TEXT_LANGUAGE_RULE
+    assert "above every entrance door are empty painted concrete" in IMAGE_TEXT_LANGUAGE_RULE
+    assert "contains no words or numbers" in IMAGE_TEXT_LANGUAGE_RULE

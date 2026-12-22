@@ -38,6 +38,7 @@ from src.processing.operational_semantics import (
     has_unstructured_publish_service_access,
     normalize_service_state_evidence,
 )
+from src.processing.reply_parent_values import publish_items_with_parent_values
 from src.processing.response_envelope import complete_json_envelope
 from src.repositories.embeddings import _vec_to_list
 from src.repositories.event_clusters import EventClusterRepository
@@ -449,6 +450,18 @@ class EventAnalysisService:
             ):
                 # Keep the Gate brief rather than publish lit windows as a fire.
                 raise ValueError("event analysis read lit-up buildings as a fire")
+            if publish_items_with_parent_values(
+                payload,
+                own_texts=[
+                    *(fragment.text_content for fragment in sampled),
+                    *(str(fragment.timestamp.day) for fragment in sampled),
+                    *(str(to_resident_time(s.timestamp, ed_slug).day) for s in sampled),
+                ],
+                parent_texts=[fragment.reply_parent_context_text for fragment in sampled],
+                place_names=(*geo_context.target_locations, *geo_context.district_locations),
+            ):
+                # Keep the Gate brief rather than publish another message's date.
+                raise ValueError("event analysis took a value from a reply parent")
             if service_audit.rejected_count > 0:
                 self.logger.debug(
                     "Analysis normalized %s unsupported service claims/states for story %s: %s",

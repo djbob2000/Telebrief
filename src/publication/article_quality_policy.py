@@ -261,6 +261,20 @@ _POLICIES: dict[str, ArticleQualityFindingPolicy] = {
         "repair_recommended",
         "A paragraph restates the previous paragraph with the same supports; merge the passages.",
     ),
+    "UNSUPPORTED_OFFICIAL_ACCOUNT": ArticleQualityFindingPolicy(
+        "relation_support",
+        "repair",
+        "unit",
+        "repair_recommended",
+        "Prose calls an official report the version of an event no cited source connects to it.",
+    ),
+    "CLOSING_RECAP": ArticleQualityFindingPolicy(
+        "repetition",
+        "repair",
+        "unit",
+        "repair_recommended",
+        "The last paragraph lists facts the article has already told.",
+    ),
     # article-fidelity W2
     "ORDINAL_DURATION_INFLATED": ArticleQualityFindingPolicy(
         "duration_precision",

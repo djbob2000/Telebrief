@@ -596,6 +596,8 @@ For a KEEP Story, Gate also returns the timeline lines that report the same conc
 - An ordinal form counts a day or week already in progress. «4 неделю» is «идёт четвёртая неделя», never a total such as «четыре недели». The Gate prompt requires this.
 - Hedges and hearsay markers («похоже», «кажется», «вроде», «по словам соседей») stay in the fact and in its headline. They are never upgraded to an established status.
 - A `service_state.location` that only the chat timeline or a reply parent names is cleared. The item stays `PUBLISH` without that location.
+- A date, clock time or duration that only a reply parent states is never inherited («генератор, свободный с 20 декабря», when the parent said the water had been off since that day). Gate turns such an item into CONTEXT and asks again when nothing publishable remains; Rich Analysis keeps the Gate brief (`src/processing/reply_parent_values.py`). House, route and floor numbers are referents and do not count, nor does a direct «да» or «нет».
+- A reply that names a cause keeps its direction: «Причина: обесточено село» under «насосная остановлена» means that the power loss stopped the pump.
 
 ### Canonical service state representation
 
@@ -876,7 +878,7 @@ Keep one canonical composition group per Story. Evaluate a thematic mismatch fro
 
 **Places and areas in headings.** `HEADING_AREA_MISMATCH` stays blocking and covers a place named in the paragraph that lies in another area than the heading (a street under the wrong district). An area that the heading leaves out, for example «Коса» or «Центр» under a «Гора» heading, is `HEADING_AREA_SCOPE` (repair, sent to the editor). An area named in a contrast with a heading area («на Горе света нет, тогда как в Центре …») is not flagged.
 
-**Repair findings.** `UNFRAMED_CONFLICTING_ACCOUNTS` (two accounts of the same place and subject with opposite structured `service_state`, from different speakers, without a framed contrast), `REDUNDANT_PARAGRAPH` (a paragraph restates the previous one with the same supports), `ORDINAL_DURATION_INFLATED` (an ordinal day or week rewritten as a total) and `HEDGE_DROPPED` (a source hedge or hearsay marker missing from the sentence that relies on it). None of them blocks publication.
+**Repair findings.** `UNFRAMED_CONFLICTING_ACCOUNTS` (two accounts of the same place and subject with opposite structured `service_state`, from different speakers, without a framed contrast), `REDUNDANT_PARAGRAPH` (a paragraph restates the previous one with the same supports), `ORDINAL_DURATION_INFLATED` (an ordinal day or week rewritten as a total) and `HEDGE_DROPPED` (a source hedge or hearsay marker missing from the sentence that relies on it), `UNSUPPORTED_OFFICIAL_ACCOUNT` (an official report called the «official version» of what residents heard, with no source connecting them) and `CLOSING_RECAP` (the last paragraph lists again what the article already told). None of them blocks publication.
 
 ## 6.4 Adaptive article size
 

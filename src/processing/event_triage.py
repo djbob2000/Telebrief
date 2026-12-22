@@ -52,6 +52,7 @@ from src.processing.edition_scope import (
     build_scope_contract,
     external_city_without_focus_impact,
     external_relocated_idp_event,
+    local_detail_anchors,
     message_context_names_place,
     story_placed_outside_by_message,
 )
@@ -64,6 +65,10 @@ from src.processing.hard_exclusion import evaluate_story_hard_exclusion
 from src.processing.operational_semantics import (
     has_unstructured_publish_service_access,
     normalize_service_state_evidence,
+)
+from src.processing.reply_parent_values import (
+    publish_items_with_parent_values,
+    reply_parent_only_values,
 )
 from src.processing.response_envelope import (
     EXCLUDED_ROUTED_MODELS,
@@ -92,7 +97,8 @@ GATE_CORRECTION_NOTES: Mapping[str, str] = {
     ),
     "context_detail_in_summary": (
         "headline or digest_summary named a place or number that only another message of "
-        "the CHAT TIMELINE states. Use only details from the Story's own messages."
+        "the CHAT TIMELINE or a reply parent states. Use only details from the Story's own "
+        "messages."
     ),
     "keep_without_valid_brief": (
         "retention was KEEP without a valid brief_payload. A KEEP needs enrichment BRIEF "
@@ -419,6 +425,7 @@ CHAT TIMELINE:
 EVIDENCE SOURCE OWNERSHIP:
 - Every factual clause in an evidence item's text must be supported by its cited source_fragment_ids. Cite multiple IDs only when their own source texts support the corresponding parts of the item.
 - Do not copy an independent parent statement into a reply's evidence text. A reply may inherit only the missing referent/location needed to understand its own direct answer; it may not inherit the parent's event, status, duration, number, cause, or chronology.
+- Keep the direction of a cause. When the parent says that the cause of an event is unknown and the reply answers "Причина — обесточено село", the reply names the CAUSE of the parent's event: the power loss stopped the pump. Never turn it round into "the village lost power because the pump stopped".
 - Do not mark a useful direct reply CONTEXT solely because it uses a pronoun when the explicit parent makes the referent unambiguous. If the reply's own text gives a concrete local place and current status or duration, retain it as KEEP/BRIEF and PUBLISH as a community_report. Resolve only the pronoun naturally from the parent, cite only the reply fragment, and preserve only the reply's own place, status, and duration. Do not copy the parent's place, status, duration, number, cause, or chronology. Use CONTEXT when the referent is genuinely ambiguous or the reply has no publishable detail of its own.
 - For this concrete exchange — parent: "В центре в другой половине, света уже нет 3 суток"; reply: "На 3 пляже его уже нету третий месяц" — output a PUBLISH community_report such as "По сообщению жителя, на 3-м пляже света нет уже третий месяц." The parent supplies only the referent "свет"; the reply supplies the place, current absence, and duration. Do not call the object unknown or use CONTEXT solely because the child wrote "его".
 - Preserve polarity from the primary reply. Parent: "На восьмухе свет не появился?"; reply: "По Павлова вроде как был так и остался и ещё где то появился" reports continued availability on Pavlova, with the author's uncertainty. It does not report a continuing outage. The question's negative wording is not the reply's status.
@@ -1699,6 +1706,20 @@ class StoryTriageService:
                     for text in (*context.earlier_message_texts, *context.later_message_texts)
                 ),
             ]
+            # A date, time or duration is never inherited from a reply parent.
+            story_parent_texts = tuple(story_reply_parent_contexts.values())
+            story_value_own_texts = [
+                *story_message_own_texts,
+                *(
+                    str(moment.day)
+                    for sf in story_frags
+                    for moment in (
+                        sf["observed_at"],
+                        to_resident_time(sf["observed_at"], edition_slug),
+                    )
+                ),
+            ]
+            value_place_names = local_detail_anchors(scope_config, geo_context)
             # Gate sees each message's date, so the day it was posted counts as
             # stated. Official area names replace slang by contract (§3).
             story_own_texts = [
@@ -1762,6 +1783,23 @@ class StoryTriageService:
                     )
                     if withheld_context_detail:
                         publish_rejections.append("context_only_detail")
+                    borrowed_items = publish_items_with_parent_values(
+                        brief_payload,
+                        own_texts=story_value_own_texts,
+                        parent_texts=story_parent_texts,
+                        place_names=value_place_names,
+                    )
+                    if borrowed_items:
+                        brief_payload = replace(
+                            brief_payload,
+                            evidence_items=tuple(
+                                replace(item, publication_use="CONTEXT", service_state=None)
+                                if index in borrowed_items
+                                else item
+                                for index, item in enumerate(brief_payload.evidence_items)
+                            ),
+                        )
+                        publish_rejections.append("reply_parent_value")
                     rejected_publish_extraction = bool(publish_rejections)
                     if publish_rejections:
                         rejection_details[s.story_id] = sorted(set(publish_rejections))
@@ -1932,6 +1970,12 @@ class StoryTriageService:
                         context_texts=timeline_texts,
                         scope=scope_config,
                         geo_context=geo_context,
+                    )
+                    or reply_parent_only_values(
+                        text,
+                        own_texts=story_value_own_texts,
+                        parent_texts=story_parent_texts,
+                        place_names=value_place_names,
                     )
                     for text in (brief_payload.headline, brief_payload.digest_summary)
                 )

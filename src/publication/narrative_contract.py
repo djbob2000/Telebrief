@@ -9,13 +9,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from src.publication.article_composition_checks import ARTICLE_FIDELITY_WRITER_RULES
+from src.publication.article_composition_links import ARTICLE_LINK_WRITER_RULES
 from src.publication.article_speaker import ARTICLE_SPEAKER_WRITER_RULE
 from src.publication.article_temporal_checks import ARTICLE_TEMPORAL_WRITER_RULES
 
 if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
-ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v18-calendar-and-translation"
+ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v19-separate-reports"
 DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v29-message-time"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
@@ -178,6 +179,7 @@ Output ordinary Markdown only: one title, a lead, and thematic chapters with nor
   * Do not assert trends such as "участились вопросы" or "повышенный интерес" from a single question.
 - Corroboration may strengthen wording or grouping, but never require two sources merely to publish a legitimate local report.
 {ARTICLE_TEMPORAL_WRITER_RULES}
+{ARTICLE_LINK_WRITER_RULES}
 
 {ARTICLE_FIDELITY_WRITER_RULES}
 

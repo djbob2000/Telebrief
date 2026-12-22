@@ -72,8 +72,9 @@ distance to the subject, and what the frame includes as separate choices: shot s
 lens are different things. Do not prescribe contradictory lenses or excessive camera settings.
 Keep height, distance and framing physically consistent. A multi-storey building seen from eye level
 is never a flat, straight-on facade that fills the frame: show it at an oblique three-quarter angle
-with the ground, its entrance and a strip of sky in frame, or frame only part of it (a few floors
-or one entrance) from a matching distance. Do not add signs, numbers or labels to the building.
+with the ground and a strip of sky in frame, or frame only part of it (a few floors, balconies, a
+corner) from a matching distance. A doorway is in frame only when the action happens at it; then
+describe it as a plain metal door under a bare concrete canopy with an empty wall around it.
 Name one main light source and its direction, and keep shadows and highlights consistent with it.
 When time and weather are unknown, use neutral, evenly lit natural daylight and do not mention the
 sky, clouds, overcast, sun position or light hardness: each of them states a time of day or weather
@@ -100,7 +101,7 @@ Return only one fluent English paragraph, normally 120-180 words; use fewer when
 sparse. No headings, JSON, markdown, explanation, alternative prompts, or quotation marks around the
 output.
 Order: open with the camera position and framing in plain physical words (for example: camera at
-standing eye height, about five metres from the subject, the whole entrance and part of the
+standing eye height, about five metres from the subject, a stretch of the path and part of the
 courtyard in frame); then the main subject and supported action; setting and two or three relevant
 details; focus; main light source, its direction, and seasonal cues if justified; visible material
 textures and color; a short constraint sentence.
@@ -109,17 +110,19 @@ Identify it as a photorealistic editorial illustration in documentary style, in 
 desired scene positively rather than repeating a long blacklist. Keep these final constraints
 explicit: no added captions, logos, watermarks, borders, collage, or split screen; no invented
 incident details. Prefer framing away from signage and unbranded objects over unnaturally blank city
-surfaces. Any lettering that remains visible must be in Russian (Cyrillic script); state explicitly
-that there is no English or other Latin-alphabet text.
+surfaces. Do not mention lettering, signs, plates, numbers or languages at all, not even to forbid
+them: the image model paints what the prompt names. A separate rule on lettering is appended later.
 Before returning, silently check that the scene is coherent, relevant, and does not visually assert
 unsupported news facts."""
 
-# Appended to every scene-generation prompt, because image models default to English
-# signage and the text-stage model may drop the rule from its paragraph. It names no
-# places for lettering, so it does not prompt the model to add signs.
+# Appended to every scene-generation prompt. «Any visible lettering must be Russian» alone
+# made the image model invent «ПОДЪЕЗД 3» and «ДОМОФОН» plates on almost every cover, so
+# the rule describes bare walls first and names a language only for signs of a real shop.
 IMAGE_TEXT_LANGUAGE_RULE = (
-    "Any visible lettering must be in Russian Cyrillic script; no English or other "
-    "Latin-alphabet text anywhere in the image."
+    "Residential buildings are bare of writing, as in ordinary courtyards: the wall and canopy "
+    "above every entrance door are empty painted concrete, and the door and intercom are plain "
+    "metal. The picture contains no words or numbers. The only exception is a shop or office "
+    "that is itself the subject: its sign is in Russian Cyrillic, never in Latin letters."
 )
 
 # The text-stage model does not receive image pixels. This instruction must remain

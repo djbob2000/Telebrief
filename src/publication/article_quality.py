@@ -20,6 +20,7 @@ from src.publication.article_calendar import ArticleCalendar, weekday_date_misma
 from src.publication.article_claims import stem_word
 from src.publication.article_cleaner import unexpected_script_fragments
 from src.publication.article_composition_checks import find_unframed_conflicting_accounts
+from src.publication.article_composition_links import composition_link_findings
 from src.publication.article_context import (
     ArticleEditorialContext,
     ArticleSupport,
@@ -47,7 +48,7 @@ from src.publication.article_speaker import speaker_quality_findings
 from src.publication.article_temporal_checks import temporal_quality_findings
 
 QualitySeverity = Literal["repair", "warning", "blocking"]
-ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v15-weekday-date"
+ARTICLE_READER_QUALITY_VERSION = "article-reader-quality-v16-links-and-recap"
 logger = logging.getLogger(__name__)
 
 _QUOTE_RE = re.compile(r"[«“„\"]([^»”\"]+)[»”\"]")
@@ -4025,6 +4026,16 @@ def diagnose_article_quality(
                 severity="repair",
             )
         )
+    findings.extend(
+        ArticleReaderQualityFinding(
+            code=item.code,
+            unit_id=item.unit_id,
+            message=item.message,
+            support_ids=item.support_ids,
+            severity="repair",
+        )
+        for item in composition_link_findings(draft, context)
+    )
     # article-fidelity W7.1/W7.3: non-blocking source-faithfulness repairs.
     findings.extend(
         ArticleReaderQualityFinding(
