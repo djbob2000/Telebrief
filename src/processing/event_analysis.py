@@ -20,6 +20,7 @@ from src.domain.event_payload import (
     normalize_question_evidence,
 )
 from src.domain.event_pipeline import SourceFragment
+from src.domain.resident_clock import to_resident_time
 from src.domain.stories import NewStoryRevision, StoryRevision
 from src.llm_telemetry import llm_call_context
 from src.processing.conversation import FIGURATIVE_REMARK_RULE
@@ -362,7 +363,7 @@ class EventAnalysisService:
         ]
         for s in sampled:
             role_tag = "[OFFICIAL]" if s.is_official else f"[{s.source_type.upper()}]"
-            time_str = s.timestamp.strftime("%Y-%m-%d %H:%M UTC")
+            time_str = to_resident_time(s.timestamp, ed_slug).strftime("%Y-%m-%d %H:%M (UTC%z)")
             prompt_lines.append(
                 format_analysis_fragment_excerpt(
                     fragment_id=s.fragment_id,

@@ -87,7 +87,7 @@ def parse_edition_terminology(items: Any) -> tuple[EditionTerm, ...]:
         if (
             not _TERM_RE.fullmatch(variant)
             or not _TERM_RE.fullmatch(canonical)
-            or variant.casefold() == canonical.casefold()
+            or variant == canonical
             or variant.casefold() in seen
         ):
             continue

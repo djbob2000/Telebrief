@@ -178,3 +178,58 @@ def is_question_only_report(reported_facts: Sequence[str]) -> bool:
         _REPORTED_QUESTION.search(fact) and not _ANSWER_OR_REPORT.search(fact)
         for fact in reported_facts
     )
+
+
+_HOUSING_SEARCH = re.compile(
+    r"\b(?:сниму|снимет|снимут|снимем|ищу|ищет|ищут|ищем|арендую|арендует|куплю|нужн[аоы]?"
+    r"|нужен|хочет\s+снять|хотят\s+снять)\s+(?:[\w-]+\s+){0,3}"
+    r"(?:дом|домик|жиль[её]|квартир[ауы]|комнат[ауы]|полдома)\b",
+    re.IGNORECASE,
+)
+_PUBLIC_HOUSING_NEED = re.compile(
+    r"\b(?:пострада\w*|погорел\w*|пожар\w*|обстрел\w*|разруш\w*|поврежд\w*|администраци\w*"
+    r"|волонт[её]р\w*|щен\w*|кот[а-яё]*|собак\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def is_private_housing_search(
+    reported_facts: Sequence[str], source_texts: Sequence[str] = ()
+) -> bool:
+    """True when every fact only says that one household looks for a home.
+
+    The digest prints no contacts, so «семья ищет дом с газовым отоплением» gives a
+    reader nothing to act on. A search caused by a public event stays.
+    """
+    texts = [*reported_facts, *source_texts]
+    return (
+        bool(reported_facts)
+        and all(_HOUSING_SEARCH.search(fact) for fact in reported_facts)
+        and not any(_PUBLIC_HOUSING_NEED.search(text) for text in texts)
+    )
+
+
+_OWN_HOME_INTACT = re.compile(
+    r"\b(?:его|е[её]|их|мой|наш|у\s+(?:него|не[её]|них|меня|нас))\s+(?:дом|квартира|окна)\b"
+    r"[^.!?;]{0,60}\b(?:цел|цела|целы|уцелел[аи]?|не\s+пострадал[аи]?)\b",
+    re.IGNORECASE,
+)
+
+
+def is_unlocated_intact_home(
+    reported_facts: Sequence[str], source_texts: Sequence[str], *, resolver: Any
+) -> bool:
+    """True when one resident only says that their own home is intact, at no known place.
+
+    «Его дом возле завода цел» names no plant, so a reader cannot tell what survived.
+    A street, a district or a plant the city profile knows keeps the report.
+    """
+    return (
+        bool(reported_facts)
+        and all(_OWN_HOME_INTACT.search(fact) for fact in reported_facts)
+        and not any(
+            entity.kind in {"place", "area"}
+            for text in (*reported_facts, *source_texts)
+            for entity in resolver.resolve(text).entities
+        )
+    )

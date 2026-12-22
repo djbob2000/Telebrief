@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from src.publication.article_length import ArticleLengthProfile
 
 ARTICLE_NARRATIVE_PROMPT_VERSION = "event-article-narrative-v18-calendar-and-translation"
-DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v28-translation"
+DIGEST_NARRATIVE_PROMPT_VERSION = "event-digest-narrative-v29-message-time"
 
 DIGEST_REPLY_CONTEXT_GUIDE = (
     "In reporting metadata, reply-parent, parent message and «родительское сообщение» "
@@ -287,6 +287,10 @@ Editorial craft:
 - Preserve distinct durations, times, prices, locations and resident workarounds. Shared
   facts need stating once, with all corresponding IDs. Compression removes repetition,
   not useful concrete detail. Avoid generic commentary such as 'горожане адаптируются'.
+- «Сообщение отправлено около 04:05» in a fact is the time of the report. Put that time in
+  the item naturally: «около 04:05 жители сообщили о выстрелах». Do not mention the message
+  or its sending, and do not claim the event began at that minute. When an item joins
+  several such reports, one time or a range is enough.
 - State the practical update directly: the named service, supplied access conditions,
   destinations, dates or actions. An advertised route is a stated offer, not proof that
   buses actually operate: use offer/announcement wording without a generic verification

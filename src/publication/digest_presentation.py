@@ -1287,10 +1287,17 @@ def _is_unlocated_personal_service_remark(
     )
 
 
-def _is_contentless_community_post(card: Any, evidence: Mapping[str, Any]) -> bool:
-    """Skip a community post that is a bare phone list or only retells a question."""
+def _is_contentless_community_post(
+    card: Any, evidence: Mapping[str, Any], *, edition_slug: str = ""
+) -> bool:
+    """Skip a post without a usable fact: a phone list, a question or a private request."""
     from src.publication.digest_reporting_context import writer_citable_text
-    from src.publication.digest_status_chatter import is_phone_list_notice, is_question_only_report
+    from src.publication.digest_status_chatter import (
+        is_phone_list_notice,
+        is_private_housing_search,
+        is_question_only_report,
+        is_unlocated_intact_home,
+    )
 
     story_id = str(getattr(card, "id", "")).removeprefix("story:")
     rows = [
@@ -1302,10 +1309,15 @@ def _is_contentless_community_post(card: Any, evidence: Mapping[str, Any]) -> bo
     if any(getattr(item, "kind", "") == "official_statement" for item in rows):
         return False
     facts = [writer_citable_text(str(getattr(item, "text", "") or "")) for item in rows]
-    return is_question_only_report(facts) or is_phone_list_notice(
-        facts,
-        [str(getattr(item, "source_text", "") or "") for item in rows],
-    )
+    sources = [str(getattr(item, "source_text", "") or "") for item in rows]
+    if (
+        is_question_only_report(facts)
+        or is_phone_list_notice(facts, sources)
+        or is_private_housing_search(facts, sources)
+    ):
+        return True
+    resolver = _load_digest_geography_resolver(edition_slug)
+    return resolver is not None and is_unlocated_intact_home(facts, sources, resolver=resolver)
 
 
 def build_digest_presentation_plan(
@@ -1416,7 +1428,7 @@ def build_digest_presentation_plan(
         or not (
             _is_unlocated_personal_positive_service_check(card, evidence_map)
             or _is_unlocated_personal_service_remark(card, evidence_map, edition_slug=edition_slug)
-            or _is_contentless_community_post(card, evidence_map)
+            or _is_contentless_community_post(card, evidence_map, edition_slug=edition_slug)
         )
     ]
 

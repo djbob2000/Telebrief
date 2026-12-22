@@ -2271,11 +2271,15 @@ def _composition_visible_risk_validation(
         for risk in visible_clocks
         if re.fullmatch(r"\d{1,2}:\d{2}", risk.raw.strip())
     }
+    from src.publication.digest_message_time import sent_clock
+
+    # A missing send time is an editor finding (MESSAGE_TIME_MISSING), not a blocker.
     for record in item_records:
         for risk in extract_concrete_claims(record.text):
             if (
                 risk.kind == "time"
                 and re.fullmatch(r"\d{1,2}:\d{2}", risk.raw.strip())
+                and clock_value(risk.raw) != sent_clock(record.text)
                 and clock_value(risk.raw) not in visible_clock_values
             ):
                 violations.append(

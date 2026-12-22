@@ -30,6 +30,7 @@ from src.domain.event_payload import (
     normalize_question_evidence,
     parse_event_payload,
 )
+from src.domain.resident_clock import to_resident_time
 from src.domain.service_state import ServiceStatePayload
 from src.llm_telemetry import llm_call_context
 from src.processing.conversation import (
@@ -198,10 +199,16 @@ def format_gate_fragment_excerpt(
     fragment: Mapping[str, Any],
     parent_text: str | None = None,
     same_message_text: str | None = None,
+    edition_slug: str = "",
 ) -> str:
-    """Render a citable fragment separately from its non-citable reply and message context."""
+    """Render a citable fragment separately from its non-citable reply and message context.
+
+    The time is on the residents' clock: a model copies it into facts («в 02:26»).
+    """
     fragment_id = fragment["fragment_id"]
     observed_at = fragment["observed_at"]
+    if isinstance(observed_at, dt.datetime):
+        observed_at = to_resident_time(observed_at, edition_slug)
     timestamp = observed_at.isoformat() if hasattr(observed_at, "isoformat") else str(observed_at)
     own_text = " ".join(str(fragment.get("text") or "").split())
     line = (
@@ -1210,7 +1217,9 @@ class StoryTriageService:
                     if message_ctx is not None
                     else None
                 )
-                excerpt_lines.append(format_gate_fragment_excerpt(sf, p_text, message_text))
+                excerpt_lines.append(
+                    format_gate_fragment_excerpt(sf, p_text, message_text, edition_slug)
+                )
             story_sampled_excerpts[sid] = excerpt_lines
 
         hint_text = ""
@@ -1229,7 +1238,9 @@ class StoryTriageService:
             f"Minimum confidence for a hard DROP: {min_ignore_confidence:g}.",
             hint_text,
         ]
-        rendered_timeline = timeline.render(s.story_id for s in uncached_stories)
+        rendered_timeline = timeline.render(
+            (s.story_id for s in uncached_stories), edition_slug=edition_slug
+        )
         if rendered_timeline:
             prompt_lines.extend([rendered_timeline, ""])
         prompt_lines.append("Stories for Gate V2 triage and brief synthesis:")
@@ -1701,7 +1712,14 @@ class StoryTriageService:
                     for context in message_contexts
                     for text in (*context.earlier_message_texts, *context.later_message_texts)
                 ),
-                *(str(sf["observed_at"].day) for sf in story_frags),
+                *(
+                    str(moment.day)
+                    for sf in story_frags
+                    for moment in (
+                        sf["observed_at"],
+                        to_resident_time(sf["observed_at"], edition_slug),
+                    )
+                ),
             ]
 
             # Parse brief_payload if present

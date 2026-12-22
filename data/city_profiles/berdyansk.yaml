@@ -64,6 +64,12 @@ city:
     name_uk: Берестове
     type: village
 stable_context:
+  resident_clock:
+    timezone: Europe/Moscow
+    note: >-
+      Жители пишут время по UTC+3 («Да уже 15:13» отправлено в 12:13 UTC, «Уже 14.05» — в
+      11:05 UTC). Время, которое видит читатель, берётся по этим часам. Расписание публикаций
+      по-прежнему идёт по часовому поясу издания.
   review_policy:
     mode: manual
     interval: approximately yearly
@@ -506,6 +512,9 @@ stable_context:
     - variant: Онэт
       canonical: Онет
       note: Название интернет-провайдера пишется «Онет»; «Онэт» — ошибочное написание.
+    - variant: дормаш
+      canonical: Дормаш
+      note: Название завода; жители часто пишут его со строчной буквы.
     landmarks:
     - id: supermarket_zerkalny
       name: супермаркет «Зеркальный»
@@ -3403,6 +3412,20 @@ stable_context:
           confidence: verified
           source_ref: brd_neighborhood_committees_2021
           coverage: *id001
+      # Завод «Дормаш» is in Колония. Confirmed by the editor on 2026-12-22.
+      - entity_id: landmark:Дормаш
+        canonical_name: Дормаш
+        object_type: landmark
+        aliases:
+        - завод Дормаш
+        - завод «Дормаш»
+        - Дормаша
+        - Дормашу
+        - Дормаше
+        - Дормашем
+        colloquial_area_ids:
+        - koloniia
+        area_memberships: []
       - entity_id: landmark:Малибу
         canonical_name: Малибу
         object_type: landmark
@@ -7121,6 +7144,7 @@ sources:
   editor_2026_11_05: Editorial geography note (Azovkabel on Gora; lower town areas; panel blocks are 9-storey, 5-storey are brick; 8-ха is 8 Марта; Щука is masked profanity, not a place), 2026-11-05
   editor_2026_12_07: Editorial geography note (рынок АКЗ is not the Central market; «ростовские дома» are the houses on Ростовская in АКЗ; ЮГМ = Южгидромаш; «по улице текла» is an autocorrect split of «потекла», there is no Текла street; ЮГМ is on the hill but outside the official Нагорная часть; the start of the long Кирова street is next to ЮГМ), 2026-12-07
   editor_2026_12_15: Editorial geography note (Стекловолокно is «на Стекловолокно», indeclinable; Пролетарский is a prospect, «на Пролетарском»; «улица Миндальная» is not in the official Berdyansk street list and may be a dacha-society street outside it), 2026-12-15
+  editor_2026_12_22: Editorial geography note (завод «Дормаш» is in the Колония neighbourhood), 2026-12-22
   brd_neighborhood_committees_2021: https://brd.gov.ua/documents/158004-pro-vnesennia-zmin-do-risennia-berdianskoyi-miskoyi-radi-vid-01082002-no-18-pro-nadannia-dozvolu-na-stvorennia-komitetiv-m
   brd_general_plan: https://brd.gov.ua/pages/58950-generalnii-plan-berdianska
   brd_areas_map: https://brd.ua/areas/
@@ -7143,7 +7167,7 @@ sources:
   berd_malibu_shop_listing: https://t.me/s/brdVP?before=651
   berd_ua_map: https://berd.ua/map/
 quality_metadata:
-  street_gazetteer_entries: 447
+  street_gazetteer_entries: 448
   entries_with_multiple_municipal_area_candidates: 19
   municipal_areas_represented: 13
   rename_alias_pairs_2016: 70

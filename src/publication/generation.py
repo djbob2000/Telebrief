@@ -1061,6 +1061,17 @@ class PublicationGenerationService:
                         raise PublicationGenerationError(
                             "DIGEST_EDITION_GEOGRAPHY_UNAVAILABLE:missing frozen run edition slug"
                         )
+                    from src.publication.digest_message_time import annotate_message_times
+
+                    frozen = replace(
+                        frozen,
+                        analysis=annotate_message_times(
+                            frozen.analysis,
+                            edition_slug=edition_slug,
+                            snapshot_at=run.snapshot_at,
+                        ),
+                    )
+                    evidence_dict = getattr(frozen.analysis, "evidence", {}) or {}
 
                 presentation_plan = build_digest_presentation_plan(
                     cards=frozen.analysis.cards,

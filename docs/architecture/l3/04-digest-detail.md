@@ -67,7 +67,7 @@ sequenceDiagram
 
 - **Кандидаты** — сюжеты издания со снимком на `knowledge_snapshot_at`, текущей ревизией, решением Gate `KEEP` и `scope_class ∈ {LOCAL, DIRECT_IMPACT}`; сюжеты без актуального решения исключаются.
 - **Рубрики** — `settings.digest_rubrics.items` в `config.yaml` (`focus`, `infrastructure`, `safety`, `mobility`, `communications`, `health`, `civic_services`, `education_culture`, `society`, `environment`, `economy`, `other`) с `min_similarity: 0.38` для отнесения сюжета к рубрике.
-- **Материал автора** — карточки сюжетов с фактами `PUBLISH`, цитируемым текстом и id опор. Текст родительского сообщения в ответе (`in_reply_to`) не цитируется; время наблюдения не показывается как дата события.
+- **Материал автора** — карточки сюжетов с фактами `PUBLISH`, цитируемым текстом и id опор. Текст родительского сообщения в ответе (`in_reply_to`) не цитируется; время наблюдения не показывается как дата события. Исключение: время живых сообщений об опасности (ниже).
 - **Модели** — слоты `OPENROUTER_MODEL` из `.env` по `AGENTS.md` §13.1; модель, не объявленная в `.env`, отклоняется `validate_model_allowed` до сетевого запроса.
 
 ### Processing (что не видно на диаграмме)
@@ -78,10 +78,13 @@ sequenceDiagram
 - **Частная болтовня.** `is_unlocated_service_remark` исключает из плана реплику одного автора без места, где каждое слово из словаря статусов: жалобу, рассказ о своём договоре, работы без адреса или срок без названия услуги. Город издания считается местом, только если его назвал сам автор. Место из сообщения, на которое автор отвечал, не учитывается. Несколько источников, официальное заявление или место в наблюдении сохраняют сюжет.
 - **Список телефонов.** `is_phone_list_notice` исключает пост жителя, который состоит только из номеров: сами номера дайджест не печатает.
 - **Вопрос без ответа.** `is_question_only_report` исключает сюжет, все факты которого лишь пересказывают вопрос жителя. Ответ или собственное сообщение автора сохраняют сюжет.
+- **Частный поиск жилья.** `is_private_housing_search` исключает сюжет, все факты которого говорят только о том, что одна семья ищет, снимает или покупает жильё. Контакты дайджест не печатает, поэтому помочь читатель не сможет. Поиск жилья после пожара или обстрела и объявления администрации остаются.
+- **Уцелевший дом без места.** `is_unlocated_intact_home` исключает реплику «мой дом цел», если ни факт, ни источник не называют места из профиля города. Слово «завод» без названия местом не считается.
+- **Время живых сообщений об опасности.** `annotate_message_times` (`src/publication/digest_message_time.py`) добавляет к факту о выстрелах, взрыве или летящих дронах время отправки: «сообщение отправлено около 04:05». Время берётся по часам жителей (`stable_context.resident_clock` в профиле города), а не по часовому поясу издания. Если сообщение отправлено не в день выпуска, добавляется дата. На сюжет приходится одно время, самое раннее. Рассказ о прошлом, о последствиях или сообщение длиннее 160 знаков времени не получает. Без `resident_clock` в профиле шаг ничего не меняет.
 - **Эпизоды.** Сюжеты, связанные Gate как `same_incident`, образуют эпизод (`digest_episodes.py`): карточка из рубрики `other` наследует рубрику эпизода, а карточка конкретной рубрики не переезжает.
 - **Бюджет длины.** Композиция целится в 2500–3700 знаков (`target_budget ≤ 3900`), проверка — 4096 видимых символов и 4096 единиц UTF-16. Оценка стоимости факта умножается на `_SYNTHESIS_COST_PERCENT` = 65%: писатель сводит связанные факты в общие пункты, и в прогонах 385–398 текст занимал 48–58% оценки, так что без поправки половина поста пустовала, а большая часть сюжетов откладывалась. При равном приоритете первым допускается пакет с самым свежим источником (`source_publication_time` или `observed_time`), чтобы дайджест отражал состояние на момент отсечки. Если кандидат безопасен и полон, но длинный, третий вызов редактора перекомпоновывает разрешённые темы; обрезка запрещена.
 - **Факты без района.** Улица, которую профиль не относит ни к одному району, получает район `unknown:<fact_id>`. Такие факты одной рубрики, одной услуги и одного известного состояния `build_digest_composition` собирает в общие единицы композиции, до `_UNRESOLVED_UNIT_MAX_FACTS` = 3 фактов в каждой. Сюжет целиком попадает в одну единицу, сильные и свежие сюжеты идут первыми. Сюжет с фактами в нескольких таких группах остаётся по одному факту на единицу: иначе группы склеились бы в один пакет допуска «всё или ничего». Связь между фактами единицы остаётся `RELATED_ONLY`, общая услуга не доказывает один инцидент.
-- **Приоритет фактов.** `_priority` считает розыск пропавшего человека сведениями о безопасности, если в тексте нет слов услуги («пропал свет» к розыску не относится). Личная просьба о помощи («просит помочь») без услуги и без признаков безопасности получает не больше `_PERSONAL_REQUEST_PRIORITY_CAP` = 47. Это понижение, а не исключение: при запасе бюджета просьба остаётся в дайджесте.
+- **Приоритет фактов.** Стрельба, прилёт, пострадавшие и раненые относятся к безопасности наравне со взрывом и пожаром (`_CORE_SAFETY_FACT_PREFIXES`). `_priority` считает розыск пропавшего человека сведениями о безопасности, если в тексте нет слов услуги («пропал свет» к розыску не относится). Личная просьба о помощи («просит помочь») без услуги и без признаков безопасности получает не больше `_PERSONAL_REQUEST_PRIORITY_CAP` = 47. Это понижение, а не исключение: при запасе бюджета просьба остаётся в дайджесте.
 - **Чекпойнты.** Каждая версия, прошедшая полную оценку, сохраняется как «последний точно проверенный кандидат». Неудачная правка не портит его, а находки отвергнутой правки передаются следующему вызову.
 
 ### Validation (Валидация)
@@ -97,7 +100,7 @@ sequenceDiagram
 | Полнота | `SELECTED_STORY_COVERAGE`, `MATERIAL_FACT_COVERAGE`, `DIGEST_DUPLICATE_REQUIRED_FACT_ID` |
 | Кухня сбора и мусор | `SOURCE_META_NARRATION`, `SOURCE_PROCESS_DESCRIPTION`, `CHAT_SLANG_OR_METADATA`, `CLASSIFIED_AD_LEAK`, `DIRECTORY_PAYLOAD_DOMINANCE`, `RAW_TECHNICAL_TOKEN` |
 | Размер и форма поста | `TELEGRAM_SINGLE_POST_LIMIT`, `TELEGRAM_ENTITY_OFFSETS` |
-| Предупреждения для редактора (сами по себе не блокируют) | `DIGEST_OVER_BUDGET`, `OVERLONG_SYNTHESIS`, `FRAGMENTED_SERVICE_REPORTS`, `REPETITIVE_GENERIC_HEADLINES`, `DUPLICATED_ATTRIBUTION`, `REPEATED_SUPPORTED_MEASUREMENT`, `REPEATED_SCHEDULE`, `DUPLICATE_LEADING_EMOJI` |
+| Предупреждения для редактора (сами по себе не блокируют) | `DIGEST_OVER_BUDGET`, `OVERLONG_SYNTHESIS`, `FRAGMENTED_SERVICE_REPORTS`, `REPETITIVE_GENERIC_HEADLINES`, `DUPLICATED_ATTRIBUTION`, `REPEATED_SUPPORTED_MEASUREMENT`, `REPEATED_SCHEDULE`, `MESSAGE_TIME_MISSING`, `DUPLICATE_LEADING_EMOJI` |
 
 </div>
 
@@ -152,7 +155,7 @@ sequenceDiagram
 ### Implementation References:
 
 - **Telebrief:** `src/jobs/publication.py` (задачи, `_schedule_digest_retry`, `retry_digest_publication`), `src/publication/selection.py`, `src/publication/selection_ai.py` (`FailOpenSelectionModel`).
-- **Telebrief:** `src/publication/generation.py` (`PublicationGenerationService`, `_repair_digest_candidate`), `src/publication/digest_presentation.py`, `src/publication/digest_composition.py`, `src/publication/digest_episodes.py`, `src/publication/digest_status_chatter.py`, `src/publication/situation_memory.py`.
+- **Telebrief:** `src/publication/generation.py` (`PublicationGenerationService`, `_repair_digest_candidate`), `src/publication/digest_presentation.py`, `src/publication/digest_composition.py`, `src/publication/digest_episodes.py`, `src/publication/digest_status_chatter.py`, `src/publication/digest_message_time.py`, `src/domain/resident_clock.py`, `src/publication/situation_memory.py`.
 - **Telebrief:** `src/publication/digest_narrative.py`, `src/publication/digest_editor.py`, `src/publication/digest_assessment.py`, `src/publication/digest_coverage.py`, `src/publication/digest_quality_diagnostics.py`, `src/publication/digest_relation_support.py`, `src/publication/renderers.py`.
 - **Telebrief:** `src/publication/delivery.py`, `src/publication/adapters.py` (`TelegramChannelDestinationClient`), `src/ai_providers.py` (`validate_model_allowed`), `src/config/schemas/publication.py`.
 

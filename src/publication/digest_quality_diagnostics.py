@@ -522,6 +522,45 @@ def _repeated_measurement_warnings(
     return warnings
 
 
+def _missing_message_time_warnings(
+    draft: DigestNarrativeDraft, presentation_plan: Any | None
+) -> list[DigestQualityWarning]:
+    """Ask the editor for the time of a live safety report; one time per item is enough."""
+    from src.publication.digest_message_time import sent_clock
+
+    clocks = {
+        str(fact.fact_id): clock
+        for fact in getattr(presentation_plan, "required_facts", ())
+        if (clock := sent_clock(fact.text))
+    }
+    warnings = []
+    for block in draft.blocks if clocks else ():
+        for index, item in enumerate(block.items):
+            expected = {
+                clocks[str(fact_id)] for fact_id in item.covered_fact_ids if str(fact_id) in clocks
+            }
+            visible = {
+                f"{int(hour):02d}:{minute}"
+                for hour, minute in re.findall(
+                    r"\b(\d{1,2})[:.](\d{2})\b", f"{item.headline} {item.body}"
+                )
+            }
+            if expected and not expected & visible:
+                warnings.append(
+                    DigestQualityWarning(
+                        code="MESSAGE_TIME_MISSING",
+                        message=(
+                            f"Say when residents reported it: около {min(expected)}. Do not "
+                            "mention the message itself; keep every other fact."
+                        ),
+                        block_id=block.block_id,
+                        item_index=index,
+                        headline=item.headline,
+                    )
+                )
+    return warnings
+
+
 _RELATIVE_DAY_RE = re.compile(r"\b(?:сегодня|вчера|завтра|сейчас)\b", re.IGNORECASE)
 
 
@@ -555,6 +594,7 @@ def audit_digest_prose_quality(
 ) -> DigestProseQualityAudit:
     """Run prose diagnostics on a narrative digest draft; _BLOCKING_PROSE_CODES block it."""
     warnings = _repeated_measurement_warnings(draft, presentation_plan)
+    warnings.extend(_missing_message_time_warnings(draft, presentation_plan))
 
     detail_item_count = 0
     multi_story_item_count = 0

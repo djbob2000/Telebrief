@@ -16,7 +16,7 @@ from src.publication.digest_presentation import (
     validate_digest_fact_ids,
 )
 
-COMPOSITION_POLICY_VERSION = "digest_composition_v10-synthesis-cost-recency"
+COMPOSITION_POLICY_VERSION = "digest_composition_v11-harm-and-gunfire"
 
 # The writer synthesizes related facts into shared items, so the visible text
 # is much shorter than the sum of per-fact estimates. Production runs 385–398
@@ -929,7 +929,20 @@ _CORE_SAFETY_FACT_TERMS = (
     "security",
     "strike",
 )
-_CORE_SAFETY_FACT_PREFIXES = ("обстрел", "пожар", "взрыв", "эвакуац")
+_CORE_SAFETY_FACT_PREFIXES = (
+    "обстрел",
+    "пожар",
+    "взрыв",
+    "эвакуац",
+    "пострада",
+    "погиб",
+    "ранен",
+    "стрельб",
+    "стреля",
+    "выстрел",
+    "прилет",
+    "прилёт",
+)
 
 
 def _matches_fact_signal(text: str, words: tuple[str, ...], prefixes: tuple[str, ...]) -> bool:

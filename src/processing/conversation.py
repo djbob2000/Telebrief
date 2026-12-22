@@ -21,6 +21,7 @@ import psycopg
 from src.config_loader import EditionScopeConfig, EventPipelineConfig
 from src.domain.edition_geography import EditionGeographyContext
 from src.domain.event_payload import EventPayload
+from src.domain.resident_clock import to_resident_time
 from src.domain.service_taxonomy import (
     SAFETY_INCIDENT_PATTERN,
     SUPPLY_FAMILIES,
@@ -174,14 +175,17 @@ class ConversationTimeline:
     lines: tuple[TimelineLine, ...] = ()
     pause: dt.timedelta = ConversationTimelineSettings.max_gap
 
-    def render(self, judged_story_ids: Iterable[int]) -> str:
-        """Render the timeline for a prompt, or an empty string when there is nothing to read."""
+    def render(self, judged_story_ids: Iterable[int], *, edition_slug: str = "") -> str:
+        """Render the timeline for a prompt, or an empty string when there is nothing to read.
+
+        Times use the residents' clock, the same as the fragments of the prompt.
+        """
         if not self.lines:
             return ""
         judged = set(judged_story_ids)
         label_by_item = {line.item_id: line.label for line in self.lines}
         rendered: list[str] = [
-            "CHAT TIMELINE — CONTEXT ONLY, NOT CITABLE (oldest first, times in UTC):"
+            "CHAT TIMELINE — CONTEXT ONLY, NOT CITABLE (oldest first, local time):"
         ]
         current_source: str | None = None
         previous_at: dt.datetime | None = None
@@ -192,7 +196,7 @@ class ConversationTimeline:
             elif previous_at is not None and line.observed_at - previous_at > self.pause:
                 rendered.append(TIMELINE_PAUSE_MARK)
             previous_at = line.observed_at
-            parts = [line.label, f"{line.observed_at:%H:%M}"]
+            parts = [line.label, f"{to_resident_time(line.observed_at, edition_slug):%H:%M}"]
             parent_label = label_by_item.get(line.parent_item_id or -1)
             if parent_label:
                 parts.append(f"↩ {parent_label}")
