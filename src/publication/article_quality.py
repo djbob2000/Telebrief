@@ -2348,6 +2348,19 @@ _CONTRASTED_LOCATIVE_GAP_RE = re.compile(
     re.IGNORECASE,
 )
 
+# «от микрорайона 8 Марта до улицы Центральной»: two ends of a stretch.
+_RANGE_START_BEFORE_RE = re.compile(r"\bот\s+" + _LOCATION_TYPE_NOUN + r"$", re.IGNORECASE)
+_RANGE_GAP_RE = re.compile(r"\s*,?\s+(?:и\s+)?до\s+" + _LOCATION_TYPE_NOUN, re.IGNORECASE)
+# «сдают квартиру на улице Горького, а семья ищет дом на АКЗ»: the contrast opens
+# a clause with its own subject. Words that point back at the place («а это АКЗ»)
+# or at the rest of its area («а остальной АКЗ») still assign it to that area.
+_OWN_CLAUSE_CONTRAST_RE = re.compile(
+    r",\s*(?:а|но|однако|зато|тогда\s+как|в\s+то\s+же\s+время|между\s+тем|при\s+этом)\s+"
+    r"(?!(?:именно|точнее|конкретно|это|эт\w+|он[аои]?|там|тут|здесь|сам\w*|значит)\b)"
+    r"(?!.*\b(?:остальн\w*|вс[её]|весь|вся|всю|всем|всей|всего|друг\w*|сосед\w*)\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+
 
 def _locations_reported_separately(
     text: str,
@@ -2369,8 +2382,20 @@ def _locations_reported_separately(
     gap = text[gap_start:gap_end]
     if _COORDINATED_LOCATIVE_GAP_RE.fullmatch(gap):
         return True
+    first_start = min(area_start, place_start)
+    if _RANGE_GAP_RE.fullmatch(gap) and _RANGE_START_BEFORE_RE.search(
+        text[sentence_start:first_start]
+    ):
+        return True
     gap_names_location = any(start < gap_end and gap_start < end for start, end in location_spans)
     if not gap_names_location and ":" not in gap and _CONTRASTED_LOCATIVE_GAP_RE.search(gap):
+        return True
+    if (
+        not area_precedes
+        and not gap_names_location
+        and ":" not in gap
+        and _OWN_CLAUSE_CONTRAST_RE.search(gap)
+    ):
         return True
     if not area_precedes or not _LISTED_LOCATIVE_GAP_RE.fullmatch(gap):
         return False

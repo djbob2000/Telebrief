@@ -199,3 +199,35 @@ def test_street_inside_a_city_part_umbrella_is_not_a_wrong_area(resolver):
 def test_street_outside_a_city_part_umbrella_is_still_flagged(resolver):
     # Гетьманская is on Гора, not in the lower city.
     assert _mismatches("В нижней части города на улице Гетьманской света нет.", resolver)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Run 498, first attempt: the two ends of a stretch.
+        "Питание включали сразу на всём участке от микрорайона 8 Марта до улицы Центральной, "
+        "хотя раньше давали по отдельности.",
+        "Свет включали от улицы Центральной до микрорайона 8 Марта.",
+        # Run 498, second attempt: two adverts, the second with its own subject.
+        "Сдают квартиру на улице Горького с животными и коммунальными сверх платы, а семья без "
+        "военных обеспечивает себя домом с газовым отоплением — ищет её на АКЗ, РТС, Азовском "
+        "проспекте или в Нововасильевке.",
+    ],
+)
+def test_range_ends_and_separate_subjects_are_not_an_assignment(text, resolver):
+    assert _mismatches(text, resolver) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "На АКЗ на улице Горького дали свет.",
+        "На АКЗ света нет, соседи сидят без воды на улице Горького.",
+        "На улице Горького света нет, а на остальной части АКЗ он есть.",
+        "На улице Горького, а именно на АКЗ, нет света.",
+        "На улице Горького света нет, а это АКЗ.",
+        "От жителей АКЗ до редакции дошло: на улице Горького нет света.",
+    ],
+)
+def test_wrong_area_survives_the_range_and_contrast_exceptions(text, resolver):
+    assert _mismatches(text, resolver)
