@@ -261,6 +261,21 @@ def load_object_names(edition_slug: str) -> tuple[ObjectName, ...]:
     return parse_object_names(_load_geography(edition_slug).get("object_names"))
 
 
+@lru_cache(maxsize=16)
+def load_street_names(edition_slug: str) -> tuple[str, ...]:
+    """Load every name and alias of the profile's street gazetteer."""
+    gazetteer = _load_geography(edition_slug).get("street_gazetteer")
+    entries = gazetteer.get("entries") if isinstance(gazetteer, dict) else None
+    names: list[str] = []
+    for entry in entries or ():
+        if not isinstance(entry, dict):
+            continue
+        names.append(str(entry.get("canonical_name") or ""))
+        for alias in entry.get("aliases") or ():
+            names.append(str(alias.get("text") or "") if isinstance(alias, dict) else str(alias))
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
 def standardize_object_names(text: str, edition_slug: str) -> str:
     """Keep the name of a declared object from reading as a street or district."""
     return apply_object_names(text, load_object_names(edition_slug)) if text else text

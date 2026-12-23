@@ -583,6 +583,14 @@ Retention/enrichment must preserve useful local reports and only hard-drop high-
 
 Gate v7 outputs `scope_basis_fragment_ids` identifying which fragments support the scope classification. A narrow deterministic guard (`broad_region_without_focus_impact`) normalizes broad regional news (e.g. general oblast-wide reports, frontline summaries, or non-focus settlements) to `OUT_OF_SCOPE / DROP` unless the cited scope-basis fragments specifically mention the edition's focus places.
 
+### Country-wide air monitoring
+
+A repost about bombers in the air, launch areas or launch times (Tu-95, Tu-160, «пусковые рубежи») is not city news. `src/processing/air_monitoring.py` judges the whole source message, because one split paragraph no longer says what «они» or «борта» are, and normalizes the Story to `OUT_OF_SCOPE`. A message that names the edition's city or a district settlement, or says «у нас», stays with Gate. Residents' own reports of drones, blasts or hits are unaffected.
+
+### A chat member is not a street
+
+A bare surname in a remark («там вон плотникова прорывается») may be a chat member. Gate and Rich Analysis refuse a brief that calls such a name a street when the source shows no place next to it, the city profile knows no such street, and a member of the same chat has that surname (`src/processing/street_reading.py`). All three conditions are needed: residents also write «Дюмина без света» about real streets, and the gazetteer is not complete.
+
 ### Chat timeline
 
 Residents write in remarks that only make sense in sequence, so each Gate batch reads the chat around its Stories as one chronological `CHAT TIMELINE` block. The timeline is non-citable context, like a reply parent: it explains what a remark refers to and may establish scope for a remark that plainly continues a local discussion. It is never evidence. Evidence that takes a place, number or quotation only from a timeline line is withheld from publication, and a headline or digest summary doing so is sent to bounded recovery (`context_detail_in_summary`). An answer on another line belongs to that line's Story.

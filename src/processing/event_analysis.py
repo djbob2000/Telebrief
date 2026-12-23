@@ -40,6 +40,7 @@ from src.processing.operational_semantics import (
 )
 from src.processing.reply_parent_values import publish_items_with_parent_values
 from src.processing.response_envelope import complete_json_envelope
+from src.processing.street_reading import payload_reads_surname_as_street
 from src.repositories.embeddings import _vec_to_list
 from src.repositories.event_clusters import EventClusterRepository
 from src.repositories.fragments import FragmentRepository
@@ -462,6 +463,15 @@ class EventAnalysisService:
             ):
                 # Keep the Gate brief rather than publish another message's date.
                 raise ValueError("event analysis took a value from a reply parent")
+            if await payload_reads_surname_as_street(
+                _get_conn,
+                payload,
+                own_texts=[fragment.text_content for fragment in sampled],
+                source_ids={fragment.source_id for fragment in sampled},
+                edition_slug=ed_slug,
+            ):
+                # Keep the Gate brief rather than publish a chat member as a street.
+                raise ValueError("event analysis read a surname as a street")
             if service_audit.rejected_count > 0:
                 self.logger.debug(
                     "Analysis normalized %s unsupported service claims/states for story %s: %s",

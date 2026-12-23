@@ -406,6 +406,19 @@ def _images_api_payload(
     return payload
 
 
+def _image_http_error(response: httpx.Response) -> str:
+    """Describe a refused image request for the operators, without the raw body."""
+    detail = ""
+    try:
+        error = response.json().get("error")
+        if isinstance(error, dict):
+            detail = str(error.get("message") or "")
+    except (ValueError, AttributeError):
+        pass
+    text = f"OpenRouter: HTTP {response.status_code}"
+    return f"{text}, {detail[:200]}" if detail else text
+
+
 def _jpeg_data_url(image: bytes) -> str:
     return f"data:image/jpeg;base64,{base64.b64encode(image).decode('utf-8')}"
 
@@ -467,6 +480,8 @@ class NewsImageGenerator:
         self.prompt_providers: list[tuple[str, GoogleProvider | OpenAIProvider, str]] = []
         # Label of the slot that wrote the last prompt, or STATIC_FALLBACK_PROMPT_SLOT.
         self.last_prompt_slot: str | None = None
+        # Why the last generate_image call returned nothing, for the operator alert.
+        self.last_image_error: str | None = None
         gemini_text_model = _gemini_text_model()
         if gemini_text_model:
             for idx, key in enumerate(self.gemini_keys, start=1):
@@ -636,6 +651,7 @@ class NewsImageGenerator:
         else:
             output_dir = Path(output_dir)
 
+        self.last_image_error = None
         output_dir.mkdir(parents=True, exist_ok=True)
         reference_images: list[bytes]
         if reference_image_bytes:
@@ -710,6 +726,7 @@ class NewsImageGenerator:
                                 target_file,
                             )
                             return target_file
+                        self.last_image_error = _image_http_error(resp)
                         self.logger.warning(
                             "OpenRouter Images API returned HTTP %s without an image: %s; "
                             "trying fallback slots",
@@ -717,6 +734,7 @@ class NewsImageGenerator:
                             resp.text[:200],
                         )
                     elif resp.status_code != 200:
+                        self.last_image_error = _image_http_error(resp)
                         self.logger.warning(
                             "OpenRouter image generation returned HTTP %s: %s; trying fallback slots",
                             resp.status_code,
@@ -740,10 +758,12 @@ class NewsImageGenerator:
                             )
                             return target_file
                         else:
+                            self.last_image_error = "OpenRouter: в ответе нет картинки"
                             self.logger.warning(
                                 "OpenRouter response did not contain extractable image bytes"
                             )
             except Exception as exc:
+                self.last_image_error = f"OpenRouter: {type(exc).__name__}"
                 self.logger.warning(
                     "OpenRouter image generation exception: %s; trying fallback slots", exc
                 )

@@ -13,6 +13,7 @@ from typing import Any
 
 import psycopg
 
+from src.admin_alerts import notify_admins
 from src.article_generator import ArticleGenerator
 from src.config_loader import Config
 from src.db.uow import DatabaseUnitOfWork
@@ -44,6 +45,19 @@ from src.publication.rubrics import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _alert_missing_cover(run_id: int, title: str, error: str | None) -> None:
+    """Tell the operators that an article goes out without its cover, and why."""
+    reason = error or "генератор не вернул картинку"
+    advice = (
+        "\nПополните баланс: https://openrouter.ai/settings/credits" if "HTTP 402" in reason else ""
+    )
+    notify_admins(
+        f"Статья выходит без картинки: «{title}».\nПричина: {reason}{advice}",
+        dedupe_key=f"article-cover:{run_id}",
+    )
+
 
 # Article rejections caused by the Evidence Boundary or reader-quality gate are
 # retried once for the same frozen run. The writer is not deterministic, so a
@@ -1539,8 +1553,11 @@ class PublicationGenerationService:
                                     ref.path.name for ref in references
                                 ]
                                 logger.info("Generated article cover photo: %s", photo_path)
+                            else:
+                                _alert_missing_cover(run_id, title, img_gen.last_image_error)
                         except Exception as exc:
                             logger.warning("Failed to generate article cover photo: %s", exc)
+                            _alert_missing_cover(run_id, title, type(exc).__name__)
 
                     if article_meta:
                         publication_metadata = {**(publication_metadata or {}), **article_meta}
