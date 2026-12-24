@@ -14,6 +14,7 @@ from typing import Any
 import psycopg
 
 from src.admin_alerts import notify_admins
+from src.ai_providers import ProviderCascade
 from src.article_generator import ArticleGenerator
 from src.config_loader import Config
 from src.db.uow import DatabaseUnitOfWork
@@ -65,6 +66,12 @@ def _alert_missing_cover(run_id: int, title: str, error: str | None) -> None:
 # Writer/provider failures keep their own provider-level handling.
 ARTICLE_RUN_RETRY_REASONS = frozenset({"validation_failed", "quality_failed"})
 ARTICLE_RUN_MAX_ATTEMPTS = 2
+
+# One silent model slot may take at most this long inside a digest attempt. The digest
+# borrows the article provider, whose slot limit (`editorial_api_timeout`) is longer than
+# the whole digest deadline, so a stalled slot would never give way to a fallback slot.
+# Three slots fit in the default 600 s; the slowest writer answer measured was 111 s.
+DIGEST_SLOT_TIMEOUT_SECONDS = 180.0
 
 
 _MONTHS_RU = (
@@ -1192,6 +1199,10 @@ class PublicationGenerationService:
                     )
 
                     writer_provider = getattr(self.generator, "provider", None)
+                    if isinstance(writer_provider, ProviderCascade):
+                        writer_provider = writer_provider.with_slot_timeout_cap(
+                            DIGEST_SLOT_TIMEOUT_SECONDS
+                        )
                     writer = DigestNarrativeWriter(
                         provider=writer_provider,
                         reasoning_effort=getattr(

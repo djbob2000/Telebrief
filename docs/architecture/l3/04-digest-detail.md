@@ -124,6 +124,7 @@ sequenceDiagram
 | Что | Значение | Где задаётся |
 | --- | --- | --- |
 | Таймаут автора | 600 с | `publication_editorial.digest_narrative_timeout_seconds` |
+| Ожидание одной модели в дайджесте | 180 с, потом следующий слот | `DIGEST_SLOT_TIMEOUT_SECONDS` |
 | Ответ автора | до 2800 токенов | `publication_editorial.digest_narrative_max_output_tokens` |
 | Ответ отбора | до 8192 токенов | `publication_editorial.selection_max_output_tokens` |
 | Вызовы редактора | до 3 | `_repair_digest_candidate` |

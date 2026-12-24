@@ -606,6 +606,21 @@ class ProviderCascade(AIProvider):
         self.slot_timeout_cap = slot_timeout_cap
         self.last_metadata: dict[str, Any] = {}
 
+    def with_slot_timeout_cap(self, seconds: float) -> "ProviderCascade":
+        """Return a cascade over the same slots that gives up on a silent slot sooner.
+
+        A caller whose own deadline is shorter than the configured cap needs this:
+        otherwise one stalled slot spends the whole deadline and no fallback slot starts.
+        Cooldowns and the round-robin index stay shared.
+        """
+        clone = ProviderCascade(
+            self.providers,
+            self.logger,
+            cooldown_seconds=self.cooldown_seconds,
+            slot_timeout_cap=seconds,
+        )
+        return clone
+
     def next_slot_name(self, slot_name: str | None) -> str | None:
         """Return the next configured slot after ``slot_name`` for quality fallback."""
         if not slot_name:
