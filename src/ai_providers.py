@@ -578,16 +578,24 @@ class AIProvider(ABC):
         """
 
 
+# A background slot (label with "processing") often stalls once and answers on the next
+# call. Its timeouts and server errors reach the operators only after this many failures
+# without a success in between.
+BACKGROUND_ALERT_AFTER_FAILURES = 3
+
+
 class ProviderCascade(AIProvider):
     """Try compatible providers in round-robin order with quota cooldown until one returns a non-empty response."""
 
     _global_slot_cooldowns: dict[str, float] = {}
+    _global_slot_failure_streaks: dict[str, int] = {}
     _global_round_robin_index: int = 0
 
     @classmethod
     def reset_global_state(cls) -> None:
         """Reset global cooldowns and round-robin index (useful for tests)."""
         cls._global_slot_cooldowns.clear()
+        cls._global_slot_failure_streaks.clear()
         cls._global_round_robin_index = 0
 
     def __init__(
@@ -620,6 +628,24 @@ class ProviderCascade(AIProvider):
             slot_timeout_cap=seconds,
         )
         return clone
+
+    def _clear_slot_failures(self, label: str) -> None:
+        ProviderCascade._global_slot_cooldowns.pop(label, None)
+        ProviderCascade._global_slot_failure_streaks.pop(label, None)
+
+    def _alert_slot_failure(self, label: str, kind: str, exc_type: str, cooldown: float) -> None:
+        streak = ProviderCascade._global_slot_failure_streaks.get(label, 0) + 1
+        ProviderCascade._global_slot_failure_streaks[label] = streak
+        transient = "processing" in label and kind in ("timeout", "server")
+        if transient and streak < BACKGROUND_ALERT_AFTER_FAILURES:
+            return
+        text = f"AI-провайдер {label} дал сбой ({kind}, {exc_type})."
+        if transient:
+            text += f" Неудач подряд: {streak}."
+        # A lone slot is retried despite its cooldown, so there is no pause to report.
+        if len(self.providers) > 1:
+            text += f" Слот на паузе {int(cooldown)} с."
+        notify_admins(text, dedupe_key=f"provider-slot:{label}:{kind}")
 
     def next_slot_name(self, slot_name: str | None) -> str | None:
         """Return the next configured slot after ``slot_name`` for quality fallback."""
@@ -681,7 +707,7 @@ class ProviderCascade(AIProvider):
         if not isinstance(response, str) or not response.strip():
             raise RuntimeError("provider returned an empty response")
 
-        ProviderCascade._global_slot_cooldowns.pop(label, None)
+        self._clear_slot_failures(label)
         provider_metadata = getattr(provider, "last_metadata", None)
         self.last_metadata = dict(provider_metadata) if isinstance(provider_metadata, dict) else {}
         self.last_metadata.update(
@@ -1032,11 +1058,7 @@ class ProviderCascade(AIProvider):
                             and quota_retry_after > 0
                             else "",
                         )
-                        notify_admins(
-                            f"AI-провайдер {label} дал сбой ({kind}, {exc_type}). "
-                            f"Слот на паузе {int(cooldown)} с.",
-                            dedupe_key=f"provider-slot:{label}:{kind}",
-                        )
+                        self._alert_slot_failure(label, kind, exc_type, cooldown)
                         if acceptance_metadata is not None:
                             acceptance_metadata["cooldown_decisions"].append(
                                 {
@@ -1084,7 +1106,7 @@ class ProviderCascade(AIProvider):
                     {"slot": label, "decision": "cooldown_cleared_after_response"}
                 )
                 sync_acceptance_metadata()
-            ProviderCascade._global_slot_cooldowns.pop(label, None)
+            self._clear_slot_failures(label)
             self._record_successful_slot_metadata(label, provider, selected_model)
             last_nonempty_response = response
             if not use_acceptance:
